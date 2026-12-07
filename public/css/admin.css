@@ -149,3 +149,8 @@ a.btn-light{border:1.5px solid var(--border);background:#fff;color:var(--text)}
 .checks{margin:0 0 14px;padding-left:18px;color:var(--muted)}
 .checks li{margin:4px 0}
 @media(max-width:900px){.checkgrid{grid-template-columns:1fr}.pdfframe{height:60vh}}
+
+
+.bigprice{font:600 34px Fraunces,Georgia,serif;color:var(--indigo);margin:0 0 2px}
+.priceform{display:flex;gap:6px;align-items:center}
+.priceform input{width:110px}

@@ -1,0 +1,32 @@
+<%- include('partials/header', { title: 'Confirm publication', active: 'publish' }) %>
+<div class="pagehead">
+  <div class="eyebrow">Publish</div>
+  <h1>Confirm publication</h1>
+  <div class="sub"><%= paper.code %> · <%= paper.title %></div>
+</div>
+
+<section class="card" style="max-width:560px">
+  <dl class="facts">
+    <dt>Faculty</dt><dd><%= paper.faculty_name %></dd>
+    <dt>Department</dt><dd><%= paper.dept_name %></dd>
+    <dt>Course</dt><dd><%= paper.code %> · <%= paper.title %></dd>
+    <dt>Level</dt><dd><%= paper.level %></dd>
+    <dt>Type</dt><dd><%= paper.type === 'ca' ? 'CA' : 'Exam' %></dd>
+    <dt>Academic year</dt><dd><%= fmtYear(paper.year) %></dd>
+    <dt>Semester</dt><dd><%= paper.semester === 1 ? 'First' : 'Second' %></dd>
+    <dt>Price</dt><dd><strong><%= price ? fmtCfa(price) : 'No price set' %></strong></dd>
+  </dl>
+
+  <% if (!price) { %>
+    <p class="flash error">No price applies to this paper. Ask a Manager to set the platform price.</p>
+    <a class="btn-light" href="/admin/publish">Back</a>
+  <% } else { %>
+    <p class="hint">Students will be able to buy this paper at this price.</p>
+    <form method="post" action="/admin/publish/<%= paper.id %>/publish" style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button type="submit" class="btn good">Publish paper</button>
+      <a class="btn-light" href="/admin/publish">Cancel</a>
+    </form>
+  <% } %>
+</section>
+<%- include('partials/footer') %>

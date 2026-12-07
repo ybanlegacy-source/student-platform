@@ -1,0 +1,35 @@
+<%- include('partials/header', { title: 'Confirm price change', active: 'pricing' }) %>
+<div class="pagehead">
+  <div class="eyebrow">Pricing</div>
+  <h1>Confirm price change</h1>
+  <div class="sub"><%= name %></div>
+</div>
+
+<section class="card" style="max-width:560px">
+  <dl class="facts">
+    <dt>Current</dt><dd><%= oldLabel %></dd>
+    <dt>New</dt><dd><strong><%= newLabel %></strong></dd>
+    <dt>Departments affected</dt><dd><%= impact.depts %></dd>
+    <dt>Papers affected</dt><dd><%= impact.papers %></dd>
+    <dt>Already published</dt><dd><%= impact.published %></dd>
+  </dl>
+
+  <% if (warn) { %><p class="flash error" role="alert"><%= warn %></p><% } %>
+  <% if (noChange) { %>
+    <p class="empty">Nothing would change.</p>
+    <p style="margin-top:14px"><a class="btn-light" href="/admin/pricing">Back</a></p>
+  <% } else { %>
+    <p class="hint">New prices apply to future purchases only. Students who already paid keep their access.</p>
+    <form method="post" action="/admin/pricing/apply" style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="scope" value="<%= input.scope %>">
+      <input type="hidden" name="target_id" value="<%= input.id || '' %>">
+      <input type="hidden" name="action" value="<%= input.action %>">
+      <input type="hidden" name="price" value="<%= input.price || '' %>">
+      <input type="hidden" name="expected_old" value="<%= expectedOld %>">
+      <button type="submit" class="btn">Confirm change</button>
+      <a class="btn-light" href="/admin/pricing">Cancel</a>
+    </form>
+  <% } %>
+</section>
+<%- include('partials/footer') %>

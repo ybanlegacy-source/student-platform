@@ -61,7 +61,7 @@
   <% } else { %>
     <div class="list">
     <% toPublish.forEach(function (p) { %>
-      <div class="listrow"><div class="grow"><strong><%= p.code %> · <%= p.title %></strong><small><%= line(p) %></small></div></div>
+      <div class="listrow"><div class="grow"><strong><a href="/admin/publish/<%= p.id %>"><%= p.code %> · <%= p.title %></a></strong><small><%= line(p) %></small></div></div>
     <% }); %>
     </div>
   <% } %>

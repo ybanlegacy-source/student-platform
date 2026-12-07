@@ -1,0 +1,72 @@
+<%- include('partials/header', { title: 'Publish', active: 'publish' }) %>
+<div class="pagehead">
+  <div class="eyebrow">Review</div>
+  <h1>Publish</h1>
+  <div class="sub">Papers that passed the PDF check. Publishing makes a paper available to students.</div>
+</div>
+
+<% if (error) { %><p class="flash error" role="alert"><%= error %></p><% } %>
+<% if (done) { %><p class="flash ok"><%= done %></p><% } %>
+<% if (!platformSet) { %>
+  <p class="flash error">No platform price is set yet, so nothing can be published. A Manager sets it under Pricing.</p>
+<% } %>
+
+<section class="card">
+  <h2>Ready to publish (<%= ready.length %>)</h2>
+  <% if (ready.length === 0) { %>
+    <p class="empty">Nothing ready for you to publish.</p>
+  <% } else { %>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Paper</th><th>Course</th><th>Year</th><th>Sem</th><th>Price</th><th>Uploaded by</th><th></th></tr></thead>
+    <tbody>
+    <% ready.forEach(function (p) { %>
+      <tr>
+        <td><strong><%= p.code %> – <%= p.type === 'ca' ? 'CA' : 'Exam' %></strong></td>
+        <td><%= p.title %></td>
+        <td><%= fmtYear(p.year) %></td>
+        <td><%= p.semester %></td>
+        <td><%= p.price ? fmtCfa(p.price) : 'No price' %></td>
+        <td><%= p.uploader_name || '—' %></td>
+        <td>
+          <% if (p.price) { %><a class="btn" href="/admin/publish/<%= p.id %>">Publish</a>
+          <% } else { %><span class="hint">Needs a price</span><% } %>
+        </td>
+      </tr>
+    <% }); %>
+    </tbody>
+  </table></div>
+  <% } %>
+  <% if (hidden > 0) { %>
+    <p class="hint" style="margin-top:12px"><%= hidden %> other paper<%= hidden === 1 ? ' is' : 's are' %> ready, but you created or edited <%= hidden === 1 ? 'it' : 'them' %>, so someone else must publish <%= hidden === 1 ? 'it' : 'them' %>.</p>
+  <% } %>
+</section>
+
+<section class="card">
+  <h2>Published (<%= published.length %>)</h2>
+  <% if (published.length === 0) { %>
+    <p class="empty">Nothing published yet.</p>
+  <% } else { %>
+  <ul class="list">
+    <% published.forEach(function (p) { %>
+    <li class="row">
+      <div class="row-main">
+        <strong><%= p.code %> – <%= p.type === 'ca' ? 'CA' : 'Exam' %></strong>
+        <span><%= p.title %></span>
+        <span class="meta"><%= fmtYear(p.year) %> · Semester <%= p.semester %> · <%= p.price ? fmtCfa(p.price) : 'No price' %></span>
+        <span class="tag ok">Published</span>
+      </div>
+      <div class="row-actions">
+        <details <%= reasonFor === p.id ? 'open' : '' %>><summary>Unpublish</summary>
+          <form method="post" action="/admin/publish/<%= p.id %>/unpublish" class="inline-form">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input name="reason" maxlength="500" required placeholder="Why? e.g. wrong PDF uploaded" style="min-width:260px" value="<%= reasonFor === p.id ? reason : '' %>">
+            <button type="submit">Unpublish</button>
+          </form>
+        </details>
+      </div>
+    </li>
+    <% }); %>
+  </ul>
+  <% } %>
+</section>
+<%- include('partials/footer') %>

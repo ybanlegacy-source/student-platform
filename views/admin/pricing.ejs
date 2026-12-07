@@ -1,0 +1,127 @@
+<%- include('partials/header', { title: 'Pricing', active: 'pricing' }) %>
+<div class="pagehead">
+  <div class="eyebrow">Manager</div>
+  <h1>Pricing</h1>
+  <div class="sub">One flat price per paper. A department price beats a faculty price, which beats the platform price.</div>
+</div>
+
+<% if (error) { %><p class="flash error" role="alert"><%= error %></p><% } %>
+<% if (saved) { %><p class="flash ok">Price updated.</p><% } %>
+
+<section class="card">
+  <h2>Platform price</h2>
+  <% if (platform) { %>
+    <p class="bigprice"><%= fmtCfa(platform.price) %></p>
+    <p class="hint" style="margin:0 0 14px">per paper, wherever no faculty or department price applies</p>
+  <% } else { %>
+    <p class="flash error">No platform price is set. Nothing can be published until you set one.</p>
+  <% } %>
+  <form method="post" action="/admin/pricing/preview" class="add-form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="scope" value="platform">
+    <input type="hidden" name="action" value="set">
+    <label>New price (CFA)
+      <input type="number" name="price" min="<%= min %>" max="<%= max %>" step="1" required></label>
+    <button type="submit" class="btn">Review change</button>
+  </form>
+  <p class="hint">Allowed: <%= min %> to <%= max %> CFA. You see what changes before anything is applied.</p>
+</section>
+
+<section class="card">
+  <h2>Faculty prices</h2>
+  <% if (faculties.length === 0) { %>
+    <p class="empty">No faculties yet.</p>
+  <% } else { %>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Faculty</th><th>Price</th><th>Set override</th><th></th></tr></thead>
+    <tbody>
+    <% faculties.forEach(function (f) { %>
+      <tr>
+        <td><strong><%= f.name %></strong></td>
+        <td><%= f.rule_price ? fmtCfa(f.rule_price) : 'Uses platform price' %></td>
+        <td>
+          <form method="post" action="/admin/pricing/preview" class="priceform">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input type="hidden" name="scope" value="faculty">
+            <input type="hidden" name="target_id" value="<%= f.id %>">
+            <input type="hidden" name="action" value="set">
+            <input type="number" name="price" min="<%= min %>" max="<%= max %>" step="1" placeholder="CFA" required>
+            <button type="submit">Set</button>
+          </form>
+        </td>
+        <td>
+          <% if (f.rule_price) { %>
+          <form method="post" action="/admin/pricing/preview">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input type="hidden" name="scope" value="faculty">
+            <input type="hidden" name="target_id" value="<%= f.id %>">
+            <input type="hidden" name="action" value="remove">
+            <button type="submit" class="link-btn">Remove override</button>
+          </form>
+          <% } %>
+        </td>
+      </tr>
+    <% }); %>
+    </tbody>
+  </table></div>
+  <% } %>
+</section>
+
+<section class="card">
+  <h2>Department prices</h2>
+  <% if (departments.length === 0) { %>
+    <p class="empty">No departments yet.</p>
+  <% } else { %>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Faculty</th><th>Department</th><th>Paper price now</th><th>Override</th><th>Set override</th><th></th></tr></thead>
+    <tbody>
+    <% departments.forEach(function (d) { %>
+      <tr>
+        <td><%= d.faculty_name %></td>
+        <td><strong><%= d.name %></strong></td>
+        <td><%= d.effective ? fmtCfa(d.effective) : 'No price' %></td>
+        <td><%= d.rule_price ? fmtCfa(d.rule_price) : '—' %></td>
+        <td>
+          <form method="post" action="/admin/pricing/preview" class="priceform">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input type="hidden" name="scope" value="department">
+            <input type="hidden" name="target_id" value="<%= d.id %>">
+            <input type="hidden" name="action" value="set">
+            <input type="number" name="price" min="<%= min %>" max="<%= max %>" step="1" placeholder="CFA" required>
+            <button type="submit">Set</button>
+          </form>
+        </td>
+        <td>
+          <% if (d.rule_price) { %>
+          <form method="post" action="/admin/pricing/preview">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input type="hidden" name="scope" value="department">
+            <input type="hidden" name="target_id" value="<%= d.id %>">
+            <input type="hidden" name="action" value="remove">
+            <button type="submit" class="link-btn">Remove override</button>
+          </form>
+          <% } %>
+        </td>
+      </tr>
+    <% }); %>
+    </tbody>
+  </table></div>
+  <% } %>
+</section>
+
+<section class="card">
+  <h2>Recent price changes</h2>
+  <% if (recent.length === 0) { %>
+    <p class="empty">No price changes yet.</p>
+  <% } else { %>
+  <div class="list">
+    <% recent.forEach(function (r) { %>
+      <div class="listrow"><div class="grow">
+        <strong><%= r.detail %></strong>
+        <small><%= r.name || 'Unknown' %> · <%= r.created_at %> UTC</small>
+      </div></div>
+    <% }); %>
+  </div>
+  <% } %>
+</section>
+<%- include('partials/footer') %>

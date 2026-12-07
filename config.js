@@ -5,5 +5,7 @@ module.exports = {
   SESSION_HOURS: 8,
   PDF_MAX_MB: 7,
   YEAR_MIN: 2000,
-  SOURCES: ['Registry archive', 'Lecturer', 'Student donation']
+  SOURCES: ['Registry archive', 'Lecturer', 'Student donation'],
+  PRICE_MIN: 350,   // CFA per paper
+  PRICE_MAX: 2000
 };
