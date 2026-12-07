@@ -1,84 +1,74 @@
 <%- include('partials/header', { title: 'Overview', active: 'overview' }) %>
 <%
   var typeLabel = function (t) { return t === 'ca' ? 'CA' : 'Exam'; };
-  var paperRows = function (list) { return list; };
+  var line = function (p) { return typeLabel(p.type) + ' · ' + fmtYear(p.year) + ' · Semester ' + p.semester; };
 %>
-<h1>Overview</h1>
-<p class="lead">Signed in as <strong><%= staff.name %></strong> · <%= staff.role %></p>
+<div class="pagehead">
+  <div class="eyebrow">Content operations</div>
+  <h1>Overview</h1>
+  <div class="sub"><%= staff.role === 'uploader' ? 'Your content work at a glance.' : 'What needs attention.' %></div>
+</div>
 
 <% if (counts) { %>
-<section>
-  <h2><%= staff.role === 'uploader' ? 'Your papers' : 'All papers' %></h2>
-  <div class="tiles">
-    <div class="tile"><span class="num"><%= counts.draft %></span><span class="lbl">Draft</span></div>
-    <div class="tile"><span class="num"><%= counts.pdf_check %></span><span class="lbl">PDF check</span></div>
-    <div class="tile"><span class="num"><%= counts.ready %></span><span class="lbl">Ready</span></div>
-    <div class="tile good"><span class="num"><%= counts.published %></span><span class="lbl">Published</span></div>
-    <% if (staffCount !== null) { %>
-      <div class="tile"><span class="num"><%= staffCount %></span><span class="lbl">Active staff</span></div>
-    <% } %>
-  </div>
-</section>
+<div class="grid stats">
+  <div class="card"><div class="statlabel">Draft</div><div class="statvalue"><%= counts.draft %></div></div>
+  <div class="card"><div class="statlabel">PDF check</div><div class="statvalue"><%= counts.pdf_check %></div></div>
+  <div class="card"><div class="statlabel">Ready to publish</div><div class="statvalue"><%= counts.ready %></div></div>
+  <div class="card"><div class="statlabel">Published</div><div class="statvalue good"><%= counts.published %></div></div>
+  <% if (staffCount !== null) { %>
+    <div class="card"><div class="statlabel">Active staff</div><div class="statvalue"><%= staffCount %></div></div>
+  <% } %>
+</div>
 <% } %>
 
 <% if (staff.role === 'uploader') { %>
-<section>
+<section class="card">
   <h2>Needs your attention</h2>
   <% if (drafts.length === 0) { %>
     <p class="empty">No drafts waiting. Nothing has been sent back to you.</p>
   <% } else { %>
-    <div class="table-wrap"><table>
-      <thead><tr><th>Course</th><th>Type</th><th>Year</th><th>Sem</th><th></th></tr></thead>
-      <tbody>
-      <% drafts.forEach(function (p) { %>
-        <tr>
-          <td><%= p.code %> · <%= p.title %></td>
-          <td><%= typeLabel(p.type) %></td><td><%= p.year %></td><td><%= p.semester %></td>
-          <td><% if (p.last_action === 'pdf_rejected') { %><span class="tag warn">Sent back</span><% } %></td>
-        </tr>
-      <% }); %>
-      </tbody>
-    </table></div>
+    <div class="list">
+    <% drafts.forEach(function (p) { %>
+      <div class="listrow">
+        <div class="grow"><strong><%= p.code %> · <%= p.title %></strong><small><%= line(p) %></small></div>
+        <% if (p.last_action === 'pdf_rejected') { %><span class="tag warn">Sent back</span><% } %>
+      </div>
+    <% }); %>
+    </div>
   <% } %>
 </section>
 <% } %>
 
 <% if (staff.role === 'reviewer' || staff.role === 'manager') { %>
-<section>
+<section class="card">
   <h2>Waiting for your PDF check (<%= waitingCount %>)</h2>
   <% if (waiting.length === 0) { %>
     <p class="empty">Nothing waiting. Papers you created or edited never appear here.</p>
   <% } else { %>
-    <div class="table-wrap"><table>
-      <thead><tr><th>Course</th><th>Type</th><th>Year</th><th>Sem</th></tr></thead>
-      <tbody>
-      <% waiting.forEach(function (p) { %>
-        <tr><td><%= p.code %> · <%= p.title %></td><td><%= typeLabel(p.type) %></td><td><%= p.year %></td><td><%= p.semester %></td></tr>
-      <% }); %>
-      </tbody>
-    </table></div>
+    <div class="list">
+    <% waiting.forEach(function (p) { %>
+      <div class="listrow"><div class="grow"><strong><%= p.code %> · <%= p.title %></strong><small><%= line(p) %></small></div></div>
+    <% }); %>
+    </div>
   <% } %>
 </section>
 
-<section>
+<section class="card">
   <h2>Ready to publish (<%= publishCount %>)</h2>
   <% if (toPublish.length === 0) { %>
     <p class="empty">Nothing ready for you to publish.</p>
   <% } else { %>
-    <div class="table-wrap"><table>
-      <thead><tr><th>Course</th><th>Type</th><th>Year</th><th>Sem</th></tr></thead>
-      <tbody>
-      <% toPublish.forEach(function (p) { %>
-        <tr><td><%= p.code %> · <%= p.title %></td><td><%= typeLabel(p.type) %></td><td><%= p.year %></td><td><%= p.semester %></td></tr>
-      <% }); %>
-      </tbody>
-    </table></div>
+    <div class="list">
+    <% toPublish.forEach(function (p) { %>
+      <div class="listrow"><div class="grow"><strong><%= p.code %> · <%= p.title %></strong><small><%= line(p) %></small></div></div>
+    <% }); %>
+    </div>
   <% } %>
 </section>
 <% } %>
 
 <% if (staff.role === 'manager') { %>
-<section>
+<section class="card">
   <h2>Recent activity</h2>
   <% if (recent.length === 0) { %>
     <p class="empty">No activity yet.</p>

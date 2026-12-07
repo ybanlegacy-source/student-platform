@@ -20,6 +20,7 @@ router.use(express.urlencoded({ extended: false, limit: '20kb' }));
 router.use(loadSession);
 router.use((req, res, next) => {
   res.locals.navItems = req.staff ? navFor(req.staff.role) : [];
+    res.locals.fmtYear = (y) => `${y}/${Number(y) + 1}`;
   next();
 });
 
