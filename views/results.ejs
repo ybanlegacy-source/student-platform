@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Results — Student Past Questions Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+
+  <div class="results-page">
+
+    <div class="results-header">
+      <div class="eyebrow" id="filter-summary">Loading...</div>
+      <h1 class="results-title">Matching courses</h1>
+      <button class="btn-text" id="select-toggle">Select multiple</button>
+    </div>
+
+    <div id="results-list" class="results-list">
+      <!-- filled by JS -->
+    </div>
+
+    <div id="empty-state" class="empty-state" style="display:none;">
+      <h2>No results found</h2>
+      <p class="sub">We don't have past questions for that exact combination yet. Try a different year or level.</p>
+      <a href="/filter" class="btn btn-primary">Change filters</a>
+    </div>
+
+  </div>
+
+  <!-- Floating bar for multi-select total -->
+  <div id="select-bar" class="select-bar" style="display:none;">
+    <span id="select-count">0 selected</span>
+    <div class="select-bar-right">
+      <span id="select-total">0 CFA</span>
+      <button class="btn btn-accent" id="buy-selected-btn" disabled>Buy selected</button>
+    </div>
+  </div>
+
+  <!-- Payment popup -->
+  <div id="payment-overlay" class="payment-overlay" style="display:none;">
+    <div class="payment-modal">
+
+      <button class="payment-close" id="payment-close">&times;</button>
+
+      <div id="payment-step-form">
+        <div class="eyebrow">Payment</div>
+        <h2 class="payment-title">Confirm your payment</h2>
+        <p class="sub payment-sub">You're about to pay for <span id="payment-item-count">1 document</span></p>
+
+        <div class="payment-total-box">
+          <span>Total due</span>
+          <span id="payment-total-amount">0 CFA</span>
+        </div>
+
+        <div class="filter-group">
+          <label for="momo-number">Mobile money number</label>
+          <input type="tel" id="momo-number" placeholder="e.g. 677123456" required>
+        </div>
+
+        <div class="filter-group">
+          <label for="momo-provider">Provider</label>
+          <select id="momo-provider" required>
+            <option value="mtn">MTN Mobile Money</option>
+            <option value="orange">Orange Money</option>
+          </select>
+        </div>
+
+        <button class="btn btn-accent payment-pay-btn" id="payment-pay-btn">
+          Pay <span id="payment-btn-amount">0 CFA</span>
+        </button>
+        <p class="payment-note">You'll get a prompt on your phone to confirm this exact amount.</p>
+      </div>
+
+      <div id="payment-step-loading" style="display:none;">
+        <div class="payment-spinner"></div>
+        <h2 class="payment-title">Waiting for confirmation</h2>
+        <p class="sub payment-sub">Check your phone and approve the payment request.</p>
+      </div>
+
+             <div id="payment-step-success" style="display:none;">
+        <div class="payment-success-icon">✓</div>
+        <h2 class="payment-title">Payment confirmed</h2>
+        <p class="sub payment-sub">Your download is ready.</p>
+        <button class="btn btn-success payment-pay-btn" id="payment-download-btn">Download PDF</button>
+        <a href="/library" class="btn btn-primary payment-pay-btn" id="go-to-library-btn">Go to My Library</a>
+      </div>
+
+    </div>
+  </div>
+
+<script>
+  const params = new URLSearchParams(window.location.search);
+  const type = params.get('type') || 'ca';
+  const faculty = params.get('faculty') || '';
+  const department = params.get('department') || '';
+  const level = params.get('level') || '';
+  const year = params.get('year') || '';
+  const semester = params.get('semester') || '';
+
+  document.getElementById('filter-summary').textContent =
+    `${type === 'exam' ? 'Exam questions' : 'CA questions'} • ${department} • ${level} level • ${year} • ${semester}`;
+
+  // ===== Placeholder data — replace with a real database query later =====
+  // In production this would be: fetch(`/api/documents?type=...&department=...`)
+  const PRICE_PER_ITEM = 100; // CFA
+
+  const mockCourses = [
+    { code: 'CSC 301', title: 'Data Structures & Algorithms' },
+    { code: 'CSC 305', title: 'Operating Systems' },
+    { code: 'CSC 310', title: 'Database Management Systems' },
+    { code: 'CSC 315', title: 'Software Engineering' }
+  ];
+  // ==========================================================================
+
+  const resultsList = document.getElementById('results-list');
+  const emptyState = document.getElementById('empty-state');
+  const selectToggleBtn = document.getElementById('select-toggle');
+  const selectBar = document.getElementById('select-bar');
+  const selectCountEl = document.getElementById('select-count');
+  const selectTotalEl = document.getElementById('select-total');
+  const buySelectedBtn = document.getElementById('buy-selected-btn');
+
+  let selectMode = false;
+  let selectedItems = new Set();
+
+  function renderResults(courses){
+    if(courses.length === 0){
+      resultsList.style.display = 'none';
+      emptyState.style.display = 'flex';
+      selectToggleBtn.style.display = 'none';
+      return;
+    }
+
+    resultsList.innerHTML = '';
+    courses.forEach((course, index) => {
+      const item = document.createElement('div');
+      item.className = 'result-item';
+      item.innerHTML = `
+        <input type="checkbox" class="result-checkbox" data-index="${index}" data-price="${PRICE_PER_ITEM}" style="display:none;">
+        <div class="result-info">
+          <span class="result-code">${course.code}</span>
+          <span class="result-title">${course.title}</span>
+          <span class="result-meta">${year} • ${semester}</span>
+        </div>
+        <div class="result-right">
+          <span class="result-price">${PRICE_PER_ITEM} CFA</span>
+          <button class="btn btn-accent result-buy-btn" data-index="${index}">Download</button>
+        </div>
+      `;
+      resultsList.appendChild(item);
+    });
+
+    attachEvents();
+  }
+
+      let lastSingleItemIndex = null;
+
+  function attachEvents(){
+    document.querySelectorAll('.result-buy-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        if(selectMode) return; // in select mode, use the floating bar instead
+        lastSingleItemIndex = Number(e.target.dataset.index);
+        openPaymentPopup([PRICE_PER_ITEM]);
+      });
+    });
+
+    document.querySelectorAll('.result-checkbox').forEach(box => {
+      box.addEventListener('change', (e) => {
+        const index = e.target.dataset.index;
+        const price = Number(e.target.dataset.price);
+        if(e.target.checked){
+          selectedItems.add(index);
+        } else {
+          selectedItems.delete(index);
+        }
+        updateSelectBar();
+      });
+    });
+  }
+
+  function updateSelectBar(){
+    const count = selectedItems.size;
+    const total = count * PRICE_PER_ITEM;
+    selectCountEl.textContent = `${count} selected`;
+    selectTotalEl.textContent = `${total} CFA`;
+    buySelectedBtn.disabled = count === 0;
+  }
+
+  selectToggleBtn.addEventListener('click', () => {
+    selectMode = !selectMode;
+    selectedItems.clear();
+    updateSelectBar();
+
+    document.querySelectorAll('.result-checkbox').forEach(box => {
+      box.style.display = selectMode ? 'block' : 'none';
+      box.checked = false;
+    });
+    document.querySelectorAll('.result-buy-btn').forEach(btn => {
+      btn.style.display = selectMode ? 'none' : 'block';
+    });
+
+    selectBar.style.display = selectMode ? 'flex' : 'none';
+    selectToggleBtn.textContent = selectMode ? 'Cancel' : 'Select multiple';
+  });
+
+  buySelectedBtn.addEventListener('click', () => {
+    const prices = Array.from(selectedItems).map(() => PRICE_PER_ITEM);
+    openPaymentPopup(prices);
+  });
+
+ const paymentOverlay = document.getElementById('payment-overlay');
+  const paymentStepForm = document.getElementById('payment-step-form');
+  const paymentStepLoading = document.getElementById('payment-step-loading');
+  const paymentStepSuccess = document.getElementById('payment-step-success');
+  const paymentTotalAmount = document.getElementById('payment-total-amount');
+  const paymentBtnAmount = document.getElementById('payment-btn-amount');
+  const paymentItemCount = document.getElementById('payment-item-count');
+  const paymentPayBtn = document.getElementById('payment-pay-btn');
+  const paymentCloseBtn = document.getElementById('payment-close');
+  const paymentDownloadBtn = document.getElementById('payment-download-btn');
+  const momoNumberInput = document.getElementById('momo-number');
+
+  let currentTotal = 0;
+
+  function openPaymentPopup(prices){
+    currentTotal = prices.reduce((sum, p) => sum + p, 0);
+    paymentTotalAmount.textContent = `${currentTotal} CFA`;
+    paymentBtnAmount.textContent = `${currentTotal} CFA`;
+    paymentItemCount.textContent = prices.length === 1 ? '1 document' : `${prices.length} documents`;
+
+    paymentStepForm.style.display = 'block';
+    paymentStepLoading.style.display = 'none';
+    paymentStepSuccess.style.display = 'none';
+    momoNumberInput.value = '';
+
+    paymentOverlay.style.display = 'flex';
+  }
+
+  function closePaymentPopup(){
+    paymentOverlay.style.display = 'none';
+  }
+
+  paymentCloseBtn.addEventListener('click', closePaymentPopup);
+  paymentOverlay.addEventListener('click', (e) => {
+    if(e.target === paymentOverlay) closePaymentPopup();
+  });
+
+    paymentPayBtn.addEventListener('click', () => {
+    if(!momoNumberInput.value.trim()){
+      momoNumberInput.focus();
+      return;
+    }
+
+    paymentStepForm.style.display = 'none';
+    paymentStepLoading.style.display = 'block';
+
+    setTimeout(() => {
+      paymentStepLoading.style.display = 'none';
+      paymentStepSuccess.style.display = 'block';
+      saveToLibrary();
+    }, 2500);
+  });
+
+  function saveToLibrary(){
+    // TEMPORARY: using localStorage until real login + database exist.
+    // This only persists on this browser/device, not a real student account.
+    const existing = JSON.parse(localStorage.getItem('myLibrary') || '[]');
+
+    let itemsToSave = [];
+
+    if(selectMode && selectedItems.size > 0){
+      itemsToSave = Array.from(selectedItems).map(index => mockCourses[index]);
+    } else if(lastSingleItemIndex !== null){
+      itemsToSave = [mockCourses[lastSingleItemIndex]];
+    }
+
+        itemsToSave.forEach(course => {
+      existing.push({
+        code: course.code,
+        title: course.title,
+        subject: department,
+        type: type,
+        year: year,
+        semester: semester,
+        price: PRICE_PER_ITEM,
+        purchasedAt: new Date().toISOString()
+      });
+    });
+
+    localStorage.setItem('myLibrary', JSON.stringify(existing));
+  }
+
+  paymentDownloadBtn.addEventListener('click', () => {
+    alert('PDF download would start here.');
+    closePaymentPopup();
+  });
+
+  // Simulate "no results" if a specific combo is picked, otherwise show mock data
+  // Replace this whole block with a real database check later
+  renderResults(mockCourses);
+</script>
+
+</body>
+</html>
+

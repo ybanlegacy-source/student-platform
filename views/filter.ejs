@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Filter — Student Past Questions Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+
+  <div class="page-center">
+
+    <div class="eyebrow" id="type-label">Loading...</div>
+    <h1>Narrow it down</h1>
+    <p class="sub">Pick your faculty, department, level, year, and semester to see matching courses.</p>
+
+    <form class="filter-form" id="filter-form">
+
+      <div class="filter-group">
+        <label for="faculty">Faculty</label>
+        <select id="faculty" required>
+          <option value="" disabled selected>Select faculty</option>
+          <option value="science">Faculty of Science</option>
+          <option value="arts">Faculty of Arts</option>
+          <option value="engineering">Faculty of Engineering</option>
+          <option value="law">Faculty of Law</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="department">Department</label>
+        <select id="department" required disabled>
+          <option value="" disabled selected>Select faculty first</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="level">Level</label>
+        <select id="level" required disabled>
+          <option value="" disabled selected>Select department first</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="year">Academic year</label>
+        <select id="year" required disabled>
+          <option value="" disabled selected>Select level first</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="semester">Semester</label>
+        <select id="semester" required disabled>
+          <option value="" disabled selected>Select year first</option>
+        </select>
+      </div>
+
+      <button type="submit" class="btn btn-primary" id="proceed-btn" disabled>
+        Proceeder 
+      </button>
+
+    </form>
+
+  </div>
+
+<script>
+  // Read the type (ca/exam) from the URL
+  const params = new URLSearchParams(window.location.search);
+  const type = params.get('type') || 'ca';
+  document.getElementById('type-label').textContent =
+    type === 'exam' ? 'Exam questions' : 'CA questions';
+
+  // Placeholder department data per faculty — swap with real data later
+  const departmentsByFaculty = {
+    science: ['Computer Science', 'Biochemistry', 'Physics', 'Mathematics'],
+    arts: ['English', 'History', 'Philosophy'],
+    engineering: ['Civil Engineering', 'Electrical Engineering', 'Mechanical Engineering'],
+    law: ['Common Law', 'Business Law']
+  };
+
+  const levels = ['100', '200', '300', '400', '500'];
+  const years = ['2025/2026', '2024/2025', '2023/2024', '2022/2023', '2021/2022', '2020/2021'];
+  const semesters = ['First Semester', 'Second Semester'];
+
+  const facultyEl = document.getElementById('faculty');
+  const departmentEl = document.getElementById('department');
+  const levelEl = document.getElementById('level');
+  const yearEl = document.getElementById('year');
+  const semesterEl = document.getElementById('semester');
+  const proceedBtn = document.getElementById('proceed-btn');
+
+  function fillOptions(selectEl, options, placeholder){
+    selectEl.innerHTML = `<option value="" disabled selected>${placeholder}</option>`;
+    options.forEach(opt => {
+      const optionEl = document.createElement('option');
+      optionEl.value = opt;
+      optionEl.textContent = opt;
+      selectEl.appendChild(optionEl);
+    });
+    selectEl.disabled = false;
+  }
+
+  facultyEl.addEventListener('change', () => {
+    fillOptions(departmentEl, departmentsByFaculty[facultyEl.value], 'Select department');
+    resetBelow('department');
+  });
+
+  departmentEl.addEventListener('change', () => {
+    fillOptions(levelEl, levels, 'Select level');
+    resetBelow('level');
+  });
+
+  levelEl.addEventListener('change', () => {
+    fillOptions(yearEl, years, 'Select academic year');
+    resetBelow('year');
+  });
+
+  yearEl.addEventListener('change', () => {
+    fillOptions(semesterEl, semesters, 'Select semester');
+    resetBelow('semester');
+  });
+
+  semesterEl.addEventListener('change', () => {
+    proceedBtn.disabled = false;
+  });
+
+  function resetBelow(fromField){
+    const order = ['department', 'level', 'year', 'semester'];
+    const startIndex = order.indexOf(fromField) + 1;
+    for(let i = startIndex; i < order.length; i++){
+      document.getElementById(order[i]).disabled = true;
+      document.getElementById(order[i]).innerHTML = '<option value="" disabled selected>Select previous field first</option>';
+    }
+    proceedBtn.disabled = true;
+  }
+
+  document.getElementById('filter-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const queryParams = new URLSearchParams({
+      type: type,
+      faculty: facultyEl.value,
+      department: departmentEl.value,
+      level: levelEl.value,
+      year: yearEl.value,
+      semester: semesterEl.value
+    });
+    window.location.href = `/results?${queryParams.toString()}`;
+  });
+</script>
+
+</body>
+</html>
+

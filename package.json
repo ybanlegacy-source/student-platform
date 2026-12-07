@@ -1,0 +1,14 @@
+{
+  "name": "student-platform",
+  "version": "1.0.0",
+  "description": "Platform for past CA and exam questions",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ejs": "^6.0.1",
+    "express": "^4.19.2",
+    "pdfkit": "^0.20.2"
+  }
+}

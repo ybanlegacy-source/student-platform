@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Library — Student Past Questions Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+
+<div class="app-layout">
+
+  <%- include('partials/sidebar', { active: 'library' }) %>
+
+  <main class="app-main">
+
+       <%- include('partials/topbar', { showSearch: true }) %>
+
+    <div class="results-page">
+
+      <div class="results-header">
+        <div class="eyebrow">Welcome Back Student</div>
+        <h1 class="results-title">Your purchased documents</h1>
+      </div>
+
+      <div id="subject-filters" class="subject-filters"></div>
+
+
+      <div id="library-list" class="results-list"></div>
+
+      <div id="library-empty" class="empty-state" style="display:none;">
+        <h2>Nothing here yet</h2>
+        <p class="sub">Documents you buy will show up here, ready to download anytime.</p>
+        <a href="/what-do-you-need" class="btn btn-primary">Browse past questions</a>
+      </div>
+
+    </div>
+
+  </main>
+
+</div>
+
+   <!-- Study mode popup -->
+  <div id="study-overlay" class="payment-overlay" style="display:none;">
+    <div class="payment-modal study-modal">
+      <button class="payment-close" id="study-close">&times;</button>
+
+      <!-- Step 1: choose a study mode -->
+      <div id="mode-step">
+        <div class="eyebrow">How do you want to study?</div>
+        <h2 class="payment-title" id="study-course-title">Course title</h2>
+        <p class="sub payment-sub">Choose the method that works best for you.</p>
+
+        <div class="study-modes">
+
+          <div class="study-mode disabled">
+            <div class="study-mode-icon">📱</div>
+            <span class="study-mode-name">Digital</span>
+            <span class="study-mode-desc">Practice directly on your device</span>
+            <span class="study-mode-tag">Coming soon</span>
+          </div>
+
+          <div class="study-mode active" id="paper-mode-btn">
+            <div class="study-mode-icon">🖨️</div>
+            <span class="study-mode-name">Paper</span>
+            <span class="study-mode-desc">Download, print & study offline</span>
+          </div>
+
+          <div class="study-mode disabled">
+            <div class="study-mode-icon">🔄</div>
+            <span class="study-mode-name">Hybrid</span>
+            <span class="study-mode-desc">Print, practice, then self-check</span>
+            <span class="study-mode-tag">Coming soon</span>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Step 2: paper mode, choose what to download -->
+      <div id="paper-step" style="display:none;">
+        <button class="paper-back" id="paper-back">&larr; Back</button>
+        <div class="eyebrow">Paper mode</div>
+        <h2 class="payment-title" id="paper-course-title">Course title</h2>
+        <p class="sub payment-sub">Choose what you want to download.</p>
+
+        <div class="paper-options">
+          <label class="paper-option">
+            <input type="radio" name="paper-choice" value="this" id="paper-choice-this" checked>
+            <span class="paper-option-text">
+              <span class="paper-option-title">This paper only</span>
+              <span class="paper-option-sub" id="paper-this-label"></span>
+            </span>
+          </label>
+
+          <label class="paper-option" id="paper-all-row" style="display:none;">
+            <input type="radio" name="paper-choice" value="all">
+            <span class="paper-option-text">
+              <span class="paper-option-title">Everything for this course</span>
+              <span class="paper-option-sub" id="paper-all-label"></span>
+            </span>
+          </label>
+        </div>
+
+        <button class="btn btn-accent payment-pay-btn" id="paper-download-btn">Download PDF</button>
+        <p class="payment-note">You'll get a clean, printable PDF. Print it and study offline.</p>
+      </div>
+
+    </div>
+  </div>
+
+<script>
+  const libraryList = document.getElementById('library-list');
+  const libraryEmpty = document.getElementById('library-empty');
+  const subjectFilters = document.getElementById('subject-filters');
+  const studyOverlay = document.getElementById('study-overlay');
+  const studyCloseBtn = document.getElementById('study-close');
+  const studyCourseTitle = document.getElementById('study-course-title');
+  const paperModeBtn = document.getElementById('paper-mode-btn');
+
+  const items = JSON.parse(localStorage.getItem('myLibrary') || '[]');
+  let activeSubject = 'All';
+  let searchQuery = '';
+
+  function renderSubjectFilters(){
+    const subjects = ['All', ...new Set(items.map(i => i.subject).filter(Boolean))];
+    subjectFilters.innerHTML = '';
+    subjects.forEach(subject => {
+      const chip = document.createElement('button');
+      chip.className = 'subject-chip' + (subject === activeSubject ? ' active' : '');
+      chip.textContent = subject;
+      chip.addEventListener('click', () => {
+        activeSubject = subject;
+        renderSubjectFilters();
+        renderLibraryList();
+      });
+      subjectFilters.appendChild(chip);
+    });
+  }
+
+  function renderLibraryList(){
+    let filtered = activeSubject === 'All'
+      ? items
+      : items.filter(i => i.subject === activeSubject);
+
+    if(searchQuery.trim() !== ''){
+      const q = searchQuery.toLowerCase();
+      filtered = filtered.filter(i =>
+        i.code.toLowerCase().includes(q) ||
+        i.title.toLowerCase().includes(q) ||
+        (i.subject && i.subject.toLowerCase().includes(q))
+      );
+    }
+
+    if(filtered.length === 0){
+      libraryList.style.display = 'none';
+      libraryEmpty.style.display = 'flex';
+      libraryEmpty.querySelector('h2').textContent =
+        searchQuery.trim() !== '' ? 'No matches found' : 'Nothing here yet';
+      libraryEmpty.querySelector('p').textContent =
+        searchQuery.trim() !== ''
+          ? 'Try a different course name or code.'
+          : "Documents you buy will show up here, ready to download anytime.";
+      return;
+    }
+
+    libraryList.style.display = 'flex';
+    libraryEmpty.style.display = 'none';
+    libraryList.innerHTML = '';
+
+    filtered.forEach(item => {
+      const el = document.createElement('div');
+      el.className = 'result-item';
+      el.innerHTML = `
+      <div class="course-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg>
+        </div>
+        <div class="result-info">
+          <span class="result-code">${item.code}</span>
+          <span class="result-title">${item.title}</span>
+          <span class="result-meta">${item.type === 'exam' ? 'Exam' : 'CA'} • ${item.year} • ${item.semester}</span>
+        </div>
+        <div class="result-right">
+          <span class="access-badge">✓ Access granted</span>
+          <button class="btn btn-primary result-buy-btn open-btn">Study Now</button>
+        </div>
+      `;
+      el.querySelector('.open-btn').addEventListener('click', () => openStudyModal(item));
+      libraryList.appendChild(el);
+    });
+  }
+
+   const modeStep = document.getElementById('mode-step');
+  const paperStep = document.getElementById('paper-step');
+  const paperCourseTitle = document.getElementById('paper-course-title');
+  const paperThisLabel = document.getElementById('paper-this-label');
+  const paperAllRow = document.getElementById('paper-all-row');
+  const paperAllLabel = document.getElementById('paper-all-label');
+  const paperChoiceThis = document.getElementById('paper-choice-this');
+  const paperDownloadBtn = document.getElementById('paper-download-btn');
+  const paperBackBtn = document.getElementById('paper-back');
+
+  let currentItem = null;
+
+  function typeLabel(item){
+    return item.type === 'exam' ? 'Exam' : 'CA';
+  }
+
+  function showStep(which){
+    modeStep.style.display = which === 'mode' ? 'block' : 'none';
+    paperStep.style.display = which === 'paper' ? 'block' : 'none';
+  }
+
+  function openStudyModal(item){
+    currentItem = item;
+    studyCourseTitle.textContent = `${item.code} — ${item.title}`;
+    showStep('mode');
+    studyOverlay.style.display = 'flex';
+  }
+
+  function closeStudyModal(){
+    studyOverlay.style.display = 'none';
+  }
+
+  paperModeBtn.addEventListener('click', () => {
+    const sameCourse = items.filter(i => i.code === currentItem.code);
+
+    paperCourseTitle.textContent = `${currentItem.code} — ${currentItem.title}`;
+    paperThisLabel.textContent =
+      `${typeLabel(currentItem)} • ${currentItem.year} • ${currentItem.semester}`;
+
+    if(sameCourse.length > 1){
+      paperAllRow.style.display = 'flex';
+      paperAllLabel.textContent =
+        `All ${sameCourse.length} papers you own for ${currentItem.code}`;
+    } else {
+      paperAllRow.style.display = 'none';
+    }
+
+    paperChoiceThis.checked = true;
+    showStep('paper');
+  });
+
+  paperBackBtn.addEventListener('click', () => showStep('mode'));
+
+  paperDownloadBtn.addEventListener('click', () => {
+    const choice = document.querySelector('input[name="paper-choice"]:checked').value;
+    const list = choice === 'all'
+      ? items.filter(i => i.code === currentItem.code)
+      : [currentItem];
+
+    const payload = list.map(i => ({
+      code: i.code,
+      title: i.title,
+      type: i.type,
+      year: i.year,
+      semester: i.semester
+    }));
+
+    window.location.href = '/download?items=' + encodeURIComponent(JSON.stringify(payload));
+  });
+
+  studyCloseBtn.addEventListener('click', closeStudyModal);
+  studyOverlay.addEventListener('click', (e) => {
+    if(e.target === studyOverlay) closeStudyModal();
+  });
+
+  const librarySearchInput = document.getElementById('library-search');
+
+  librarySearchInput.addEventListener('input', (e) => {
+    searchQuery = e.target.value;
+    renderLibraryList();
+  });
+
+  if(items.length === 0){
+    libraryEmpty.style.display = 'flex';
+    subjectFilters.style.display = 'none';
+    document.querySelector('.search-bar').style.display = 'none';
+  } else {
+    renderSubjectFilters();
+    renderLibraryList();
+  }
+</script>
+
+</body>
+</html>
