@@ -1,6 +1,7 @@
 const express = require('express');
 const path = require('path');
 const PDFDocument = require('pdfkit');
+const { db } = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -21,9 +22,6 @@ app.get('/what-do-you-need', (req, res) => {
   res.render('what-do-you-need');
 });
 
-app.listen(PORT, () => {
-  console.log(`Server running at http://localhost:${PORT}`);
-});
 
 app.get('/filter', (req, res) => {
   res.render('filter');
@@ -88,4 +86,8 @@ app.get('/download', (req, res) => {
   });
 
   doc.end();
+});
+
+app.listen(PORT, () => {
+  console.log(`Server running at http://localhost:${PORT}`);
 });
