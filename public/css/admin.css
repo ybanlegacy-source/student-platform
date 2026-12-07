@@ -113,3 +113,30 @@ tr:last-child td{border-bottom:0}
   .mobilebar a.active{background:#e8e9fa;color:var(--dark)}
   .mobilebar .disabled{opacity:.45}
 }
+
+[hidden]{display:none!important}
+a.btn,a.btn-light{display:inline-block;padding:10px 16px;border-radius:10px;font-weight:600}
+a.btn-light{border:1.5px solid var(--border);background:#fff;color:var(--text)}
+.pagehead.split{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.tag.indigo{background:#eeefff;color:#2E3192}
+.toolbar{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:14px}
+.toolbar input,.toolbar select{border:1.5px solid var(--border);border-radius:8px;padding:9px 10px;background:#fff;height:38px;min-width:140px}
+.twocol{grid-template-columns:1.15fr .85fr;align-items:start}
+.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+.field{display:grid;gap:6px;min-width:0}
+.field label{font-size:12px;font-weight:700}
+.field small{font-size:11px;color:var(--muted);line-height:1.4}
+.field input,.field select,.field textarea{width:100%;border:1.5px solid var(--border);border-radius:8px;padding:9px 10px;background:#fff;min-width:0;font:inherit}
+.field input,.field select{height:38px}
+.field textarea{min-height:80px;resize:vertical}
+.full{grid-column:1/-1}
+.modalback{position:fixed;inset:0;background:#11142b70;z-index:30;display:grid;place-items:center;padding:16px}
+.modal{width:min(640px,100%);max-height:92vh;overflow:auto;background:#fff;border-radius:14px;padding:22px;border:1.5px solid var(--border);box-shadow:0 18px 70px #0003}
+.modal h2{font:600 24px Fraunces,Georgia,serif;margin:0 0 4px}
+.modalfoot{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.facts{display:grid;grid-template-columns:130px 1fr;gap:8px 12px;margin:0 0 14px}
+.facts dt{color:var(--muted);font-size:12px;font-weight:700}
+.facts dd{margin:0}
+.edit-block summary{cursor:pointer;color:var(--indigo);font-weight:600}
+@media(max-width:900px){.twocol{grid-template-columns:1fr}}
+@media(max-width:720px){.formgrid{grid-template-columns:1fr}.facts{grid-template-columns:1fr}.modal{padding:16px}}

@@ -10,6 +10,15 @@ fs.mkdirSync(PRIVATE_DIR, { recursive: true });
 const db = new Database(process.env.DB_PATH || path.join(DATA_DIR, 'platform.sqlite'));
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
+// Migration v2: paper_events gains the 'submitted' action. Only safe while it is empty.
+if (db.pragma('user_version', { simple: true }) < 2) {
+  const exists = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='paper_events'").get();
+  if (exists) {
+    const n = db.prepare('SELECT COUNT(*) AS c FROM paper_events').get().c;
+    if (n > 0) throw new Error('paper_events has rows; manual migration needed.');
+    db.exec('DROP TABLE paper_events');
+  }
+}
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS staff (
@@ -102,7 +111,7 @@ CREATE TABLE IF NOT EXISTS paper_events (
   paper_id INTEGER NOT NULL REFERENCES papers(id),
   staff_id INTEGER REFERENCES staff(id),
   action TEXT NOT NULL CHECK (action IN (
-    'created','edited','pdf_replaced','pdf_checked','pdf_rejected',
+    'created','edited','pdf_replaced','submitted','pdf_checked','pdf_rejected',
     'price_set','published','unpublished','archived','restored'
   )),
   detail TEXT,
@@ -134,7 +143,7 @@ BEGIN
 END;
 `);
 
-db.pragma('user_version = 1');
+db.pragma('user_version = 2');
 
 function logAudit(staffId, action, detail, ip) {
   db.prepare('INSERT INTO audit_log (staff_id, action, detail, ip) VALUES (?, ?, ?, ?)')

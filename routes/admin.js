@@ -169,6 +169,7 @@ router.post('/logout', requireLogin, csrfCheck, (req, res) => {
   res.redirect('/admin/login');
 });
 
+router.use('/papers', requireLogin, requireRole('uploader', 'manager'), require('./papers'));
 router.use('/catalog', requireLogin, requireRole('uploader', 'manager'), require('./catalog'));
 const soon = (key, title, roles) => [
   requireLogin,
@@ -176,7 +177,7 @@ const soon = (key, title, roles) => [
   (req, res) => res.render('admin/soon', { title, active: key })
 ];
 
-router.get('/papers',    ...soon('papers',    'Papers',    ['uploader', 'manager']));
+
 router.get('/pdf-check', ...soon('pdf-check', 'PDF Check', ['reviewer', 'manager']));
 router.get('/publish',   ...soon('publish',   'Publish',   ['reviewer', 'manager']));
 router.get('/team',      ...soon('team',      'Team',      ['manager']));

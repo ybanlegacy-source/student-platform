@@ -1,0 +1,214 @@
+<%- include('partials/header', { title: 'Papers', active: 'papers' }) %>
+<div class="pagehead split">
+  <div>
+    <div class="eyebrow">Content operations</div>
+    <h1>Papers</h1>
+    <div class="sub">Upload source PDFs and track them through to publishing.</div>
+  </div>
+  <button type="button" class="btn" data-open-upload>＋ Upload paper</button>
+</div>
+
+<% if (saved) { %><p class="flash ok">Saved.</p><% } %>
+
+<form method="get" action="/admin/papers" class="toolbar">
+  <input name="q" value="<%= filters.q %>" placeholder="Search course code or title…">
+  <select name="type">
+    <option value="">All types</option>
+    <option value="ca" <%= filters.type === 'ca' ? 'selected' : '' %>>CA</option>
+    <option value="exam" <%= filters.type === 'exam' ? 'selected' : '' %>>Exam</option>
+  </select>
+  <select name="status">
+    <option value="">All statuses</option>
+    <% Object.keys(statusMap).forEach(function (k) { %>
+      <option value="<%= k %>" <%= filters.status === k ? 'selected' : '' %>><%= statusMap[k][0] %></option>
+    <% }); %>
+  </select>
+  <button type="submit">Filter</button>
+</form>
+
+<% if (papers.length === 0) { %>
+  <p class="empty">No papers found. Use “Upload paper” to add the first one.</p>
+<% } else { %>
+<div class="table-wrap"><table>
+  <thead><tr>
+    <th>Paper</th><th>Course</th><th>Year</th><th>Sem</th><th>Status</th>
+    <% if (staff.role === 'manager') { %><th>Uploaded by</th><% } %>
+    <th>Updated (UTC)</th><th></th>
+  </tr></thead>
+  <tbody>
+  <% papers.forEach(function (p) { %>
+    <tr>
+      <td><strong><%= p.code %> – <%= p.type === 'ca' ? 'CA' : 'Exam' %></strong></td>
+      <td><%= p.title %></td>
+      <td><%= fmtYear(p.year) %></td>
+      <td><%= p.semester %></td>
+      <td><span class="tag <%= statusMap[p.status][1] %>"><%= statusMap[p.status][0] %></span></td>
+      <% if (staff.role === 'manager') { %><td><%= p.uploader_name || '—' %></td><% } %>
+      <td><%= p.updated_at %></td>
+      <td><a href="/admin/papers/<%= p.id %>">View</a></td>
+    </tr>
+  <% }); %>
+  </tbody>
+</table></div>
+<% } %>
+
+<!-- UPLOAD POPUP -->
+<div class="modalback" id="uploadModal" hidden>
+  <div class="modal">
+    <h2>Upload a paper</h2>
+    <p class="sub">Choose where it belongs, then add the PDF. It starts as a draft.</p>
+    <% if (uploadError) { %>
+      <p class="flash error" role="alert"><%= uploadError %>
+        <% if (dupId) { %> <a href="/admin/papers/<%= dupId %>">Open it</a><% } %></p>
+    <% } %>
+    <form method="post" action="/admin/papers/upload" enctype="multipart/form-data" id="uploadForm">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="formgrid">
+        <div class="field"><label for="f_faculty">Faculty</label>
+          <select id="f_faculty" name="faculty_id" required></select></div>
+        <div class="field"><label for="f_department">Department</label>
+          <select id="f_department" name="department_id" required disabled></select></div>
+        <div class="field"><label for="f_level">Level</label>
+          <select id="f_level" name="level" required disabled>
+            <option value="">Select level</option>
+            <% levels.forEach(function (l) { %><option value="<%= l %>"><%= l %></option><% }); %>
+          </select></div>
+        <div class="field"><label for="f_year">Academic year</label>
+          <select id="f_year" name="year" required>
+            <option value="">Select year</option>
+            <% years.forEach(function (y) { %>
+              <option value="<%= y %>" <%= String(form.year) === String(y) ? 'selected' : '' %>><%= fmtYear(y) %></option>
+            <% }); %>
+          </select></div>
+        <div class="field"><label for="f_semester">Semester</label>
+          <select id="f_semester" name="semester" required>
+            <option value="">Select semester</option>
+            <% semesters.forEach(function (s) { %>
+              <option value="<%= s %>" <%= String(form.semester) === String(s) ? 'selected' : '' %>><%= s === 1 ? 'First Semester' : 'Second Semester' %></option>
+            <% }); %>
+          </select></div>
+        <div class="field"><label for="f_type">Type</label>
+          <select id="f_type" name="type" required>
+            <option value="">Select type</option>
+            <option value="ca" <%= form.type === 'ca' ? 'selected' : '' %>>CA</option>
+            <option value="exam" <%= form.type === 'exam' ? 'selected' : '' %>>Exam</option>
+          </select></div>
+
+        <div class="field full"><label for="f_course">Course</label>
+          <select id="f_course" name="course_id" required disabled></select>
+          <small>Lists every course in this department at this level. The year does not filter it.</small></div>
+
+        <div class="full" id="newCourseBox" hidden>
+          <div class="formgrid">
+            <div class="field"><label for="f_new_code">New course code</label>
+              <input id="f_new_code" name="new_code" placeholder="CSC 201" maxlength="12" value="<%= form.new_code || '' %>"></div>
+            <div class="field"><label for="f_new_title">New course title</label>
+              <input id="f_new_title" name="new_title" maxlength="150" value="<%= form.new_title || '' %>"></div>
+          </div>
+        </div>
+
+        <div class="field"><label for="f_source">Source</label>
+          <select id="f_source" name="source" required>
+            <option value="">Select source</option>
+            <% sources.forEach(function (s) { %>
+              <option value="<%= s %>" <%= form.source === s ? 'selected' : '' %>><%= s %></option>
+            <% }); %>
+          </select></div>
+        <div class="field full"><label for="f_note">Permission note (optional)</label>
+          <textarea id="f_note" name="permission_note" maxlength="500" placeholder="Who allowed this paper to be used, or any usage note…"><%= form.permission_note || '' %></textarea></div>
+
+        <div class="field full"><label for="f_pdf">PDF file (max <%= maxMb %> MB)</label>
+          <input id="f_pdf" type="file" name="pdf" accept="application/pdf,.pdf" required>
+          <small id="fileMsg" style="color:#a62828"></small></div>
+      </div>
+      <div class="modalfoot">
+        <button type="button" data-close-upload>Cancel</button>
+        <button type="submit" class="btn" id="uploadBtn">Upload paper</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script type="application/json" id="catData"><%- cat %></script>
+<script type="application/json" id="formData"><%- JSON.stringify(form).replace(/</g, '\\u003c') %></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var modal = $('uploadModal');
+  var CAT = JSON.parse($('catData').textContent);
+  var FORM = JSON.parse($('formData').textContent);
+  var MAXMB = <%= maxMb %>;
+  var fac = $('f_faculty'), dep = $('f_department'), lev = $('f_level'), crs = $('f_course'), box = $('newCourseBox');
+
+  function fill(sel, items, placeholder, val, txt) {
+    sel.innerHTML = '';
+    var o = document.createElement('option'); o.value = ''; o.textContent = placeholder; sel.appendChild(o);
+    items.forEach(function (it) {
+      var x = document.createElement('option'); x.value = val(it); x.textContent = txt(it); sel.appendChild(x);
+    });
+  }
+  function showNew() {
+    var on = crs.value === 'new';
+    box.hidden = !on;
+    $('f_new_code').required = on;
+    $('f_new_title').required = on;
+  }
+  function onLevel() {
+    var d = +dep.value, l = +lev.value;
+    if (!d || !l) { fill(crs, [], 'Select level first', String, String); crs.disabled = true; showNew(); return; }
+    var list = CAT.courses.filter(function (c) { return c.department_id === d && c.level === l; });
+    fill(crs, list, 'Select course', function (c) { return c.id; }, function (c) { return c.code + ' · ' + c.title; });
+    var add = document.createElement('option'); add.value = 'new'; add.textContent = '+ Add new course'; crs.appendChild(add);
+    crs.disabled = false; showNew();
+  }
+  function onDepartment() {
+    lev.disabled = !dep.value;
+    if (!dep.value) lev.value = '';
+    onLevel();
+  }
+  function onFaculty() {
+    var id = +fac.value;
+    var list = CAT.departments.filter(function (d) { return d.faculty_id === id; });
+    fill(dep, list, id ? (list.length ? 'Select department' : 'No departments yet') : 'Select faculty first',
+      function (d) { return d.id; }, function (d) { return d.name; });
+    dep.disabled = !list.length;
+    onDepartment();
+  }
+
+  fill(fac, CAT.faculties, CAT.faculties.length ? 'Select faculty' : 'No faculties yet (add in Catalog)',
+    function (f) { return f.id; }, function (f) { return f.name; });
+  fac.addEventListener('change', onFaculty);
+  dep.addEventListener('change', onDepartment);
+  lev.addEventListener('change', onLevel);
+  crs.addEventListener('change', showNew);
+  onFaculty();
+
+  if (FORM.faculty_id) {
+    fac.value = FORM.faculty_id; onFaculty();
+    dep.value = FORM.department_id || ''; onDepartment();
+    lev.value = FORM.level || ''; onLevel();
+    crs.value = FORM.course_id || ''; showNew();
+  }
+
+  $('f_pdf').addEventListener('change', function () {
+    var f = this.files[0], m = $('fileMsg');
+    m.textContent = '';
+    if (f && f.size > MAXMB * 1048576) {
+      m.textContent = 'That file is ' + (f.size / 1048576).toFixed(1) + ' MB. The maximum is ' + MAXMB + ' MB.';
+      this.value = '';
+    }
+  });
+  $('uploadForm').addEventListener('submit', function () {
+    var b = $('uploadBtn'); b.disabled = true; b.textContent = 'Uploading…';
+  });
+
+  function openM() { modal.hidden = false; document.body.style.overflow = 'hidden'; }
+  function closeM() { modal.hidden = true; document.body.style.overflow = ''; }
+  document.querySelectorAll('[data-open-upload]').forEach(function (b) { b.addEventListener('click', openM); });
+  document.querySelectorAll('[data-close-upload]').forEach(function (b) { b.addEventListener('click', closeM); });
+  modal.addEventListener('click', function (e) { if (e.target === modal) closeM(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) closeM(); });
+  if (<%= openUpload ? 'true' : 'false' %>) openM();
+})();
+</script>
+<%- include('partials/footer') %>

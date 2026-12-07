@@ -2,6 +2,7 @@ const express = require('express');
 const { db, logAudit } = require('../db');
 const { LEVELS } = require('../config');
 const { csrfCheck } = require('../lib/auth');
+const { normalizeCode } = require('../lib/catalog-utils');
 
 const router = express.Router();
 router.use((req, res, next) => (req.method === 'POST' ? csrfCheck(req, res, next) : next()));
@@ -10,11 +11,7 @@ const cleanName = (v) => String(v || '').replace(/\s+/g, ' ').trim();
 const toId = (v) => { const n = parseInt(v, 10); return Number.isInteger(n) && n > 0 ? n : null; };
 const isUnique = (e) => String((e && e.message) || '').includes('UNIQUE');
 
-// "csc201" or "CSC 201" -> "CSC 201"
-function normalizeCode(raw) {
-  const m = String(raw || '').trim().match(/^([A-Za-z]{2,5})\s*(\d{3,4}[A-Za-z]?)$/);
-  return m ? `${m[1].toUpperCase()} ${m[2].toUpperCase()}` : null;
-}
+
 
 const getFaculty = (id) => db.prepare('SELECT * FROM faculties WHERE id = ?').get(id);
 const getDept = (id) => db.prepare('SELECT * FROM departments WHERE id = ?').get(id);
@@ -260,3 +257,4 @@ router.post('/course/:id/restore', (req, res) => {
 });
 
 module.exports = router;
+

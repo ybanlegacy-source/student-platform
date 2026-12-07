@@ -1,0 +1,122 @@
+<%- include('partials/header', { title: 'Paper', active: 'papers' }) %>
+<%
+  var st = statusMap[paper.status];
+  var typeName = paper.type === 'ca' ? 'CA' : 'Exam';
+  var canChangePdf = paper.status === 'draft' || paper.status === 'pdf_check';
+%>
+<div class="pagehead split">
+  <div>
+    <div class="eyebrow">Paper</div>
+    <h1><%= paper.code %> – <%= typeName %> <%= fmtYear(paper.year) %></h1>
+    <div class="sub"><%= paper.title %> · <%= paper.dept_name %> · Semester <%= paper.semester %></div>
+  </div>
+  <a href="/admin/papers" class="btn-light">← Papers</a>
+</div>
+
+<% if (error) { %><p class="flash error" role="alert"><%= error %></p><% } %>
+<% if (saved) { %><p class="flash ok">Saved.</p><% } %>
+
+<div class="grid twocol">
+  <div>
+    <section class="card">
+      <h2>Paper information</h2>
+      <dl class="facts">
+        <dt>Status</dt><dd><span class="tag <%= st[1] %>"><%= st[0] %></span></dd>
+        <dt>Faculty</dt><dd><%= paper.faculty_name %></dd>
+        <dt>Department</dt><dd><%= paper.dept_name %></dd>
+        <dt>Course</dt><dd><%= paper.code %> · <%= paper.title %></dd>
+        <dt>Level</dt><dd><%= paper.level %></dd>
+        <dt>Type</dt><dd><%= typeName %></dd>
+        <dt>Academic year</dt><dd><%= fmtYear(paper.year) %></dd>
+        <dt>Semester</dt><dd><%= paper.semester === 1 ? 'First' : 'Second' %></dd>
+        <dt>Source</dt><dd><%= paper.source_note || '—' %></dd>
+        <dt>Permission note</dt><dd><%= paper.permission_note || '—' %></dd>
+        <dt>Uploaded by</dt><dd><%= paper.uploader_name || '—' %></dd>
+        <dt>Created (UTC)</dt><dd><%= paper.created_at %></dd>
+        <dt>Updated (UTC)</dt><dd><%= paper.updated_at %></dd>
+      </dl>
+
+      <% if (paper.status === 'draft') { %>
+      <details class="edit-block"><summary>Edit details</summary>
+        <form method="post" action="/admin/papers/<%= paper.id %>/edit" class="formgrid" style="margin-top:12px">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <div class="field"><label>Type</label>
+            <select name="type">
+              <option value="ca" <%= paper.type === 'ca' ? 'selected' : '' %>>CA</option>
+              <option value="exam" <%= paper.type === 'exam' ? 'selected' : '' %>>Exam</option>
+            </select></div>
+          <div class="field"><label>Academic year</label>
+            <select name="year">
+              <% years.forEach(function (y) { %><option value="<%= y %>" <%= y === paper.year ? 'selected' : '' %>><%= fmtYear(y) %></option><% }); %>
+            </select></div>
+          <div class="field"><label>Semester</label>
+            <select name="semester">
+              <% semesters.forEach(function (s) { %><option value="<%= s %>" <%= s === paper.semester ? 'selected' : '' %>><%= s === 1 ? 'First Semester' : 'Second Semester' %></option><% }); %>
+            </select></div>
+          <div class="field"><label>Source</label>
+            <select name="source">
+              <% sources.forEach(function (s) { %><option value="<%= s %>" <%= s === paper.source_note ? 'selected' : '' %>><%= s %></option><% }); %>
+            </select></div>
+          <div class="field full"><label>Permission note</label>
+            <textarea name="permission_note" maxlength="500"><%= paper.permission_note || '' %></textarea></div>
+          <div class="full"><button type="submit" class="btn">Save changes</button>
+            <span class="hint">To change the course, upload a new paper under the right course.</span></div>
+        </form>
+      </details>
+      <% } %>
+    </section>
+
+    <section class="card">
+      <h2>PDF</h2>
+      <p><a class="btn" href="/admin/papers/<%= paper.id %>/pdf" target="_blank" rel="noopener">View PDF</a></p>
+      <% if (canChangePdf) { %>
+      <form method="post" action="/admin/papers/<%= paper.id %>/replace-pdf" enctype="multipart/form-data" style="margin-top:14px">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="field"><label for="newpdf">Replace the PDF (max <%= maxMb %> MB)</label>
+          <input id="newpdf" type="file" name="pdf" accept="application/pdf,.pdf" required></div>
+        <button type="submit" style="margin-top:10px">Replace PDF</button>
+      </form>
+      <% } else { %>
+        <p class="hint">The PDF is locked because the paper is past PDF check.</p>
+      <% } %>
+    </section>
+  </div>
+
+  <div>
+    <section class="card">
+      <h2>Next step</h2>
+      <% if (paper.status === 'draft') { %>
+        <p class="sub">Check the PDF looks right, then send it for PDF check. A different person must review it.</p>
+        <form method="post" action="/admin/papers/<%= paper.id %>/submit" onsubmit="return confirm('Submit this paper for PDF check?')">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="btn">Submit for PDF check</button>
+        </form>
+      <% } else if (paper.status === 'pdf_check') { %>
+        <p class="empty">Waiting for a Reviewer to check the PDF.</p>
+      <% } else if (paper.status === 'ready') { %>
+        <p class="empty">PDF check passed. Waiting to be published.</p>
+      <% } else { %>
+        <p class="empty">This paper is published.</p>
+      <% } %>
+    </section>
+
+    <section class="card">
+      <h2>History</h2>
+      <% if (history.length === 0) { %>
+        <p class="empty">No history yet.</p>
+      <% } else { %>
+      <div class="list">
+        <% history.forEach(function (h) { %>
+        <div class="listrow">
+          <div class="grow">
+            <strong><%= eventLabel[h.action] || h.action %></strong>
+            <small><%= h.name || 'Unknown' %> · <%= h.created_at %> UTC<%= h.detail ? ' · ' + h.detail : '' %></small>
+          </div>
+        </div>
+        <% }); %>
+      </div>
+      <% } %>
+    </section>
+  </div>
+</div>
+<%- include('partials/footer') %>
