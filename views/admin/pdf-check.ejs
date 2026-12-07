@@ -1,0 +1,35 @@
+<%- include('partials/header', { title: 'PDF Check', active: 'pdf-check' }) %>
+<div class="pagehead">
+  <div class="eyebrow">Review</div>
+  <h1>PDF Check</h1>
+  <div class="sub">Confirm each uploaded PDF is complete and readable before it can be published.</div>
+</div>
+
+<% if (error) { %><p class="flash error" role="alert"><%= error %></p><% } %>
+<% if (done) { %><p class="flash ok"><%= done %></p><% } %>
+
+<% if (papers.length === 0) { %>
+  <p class="empty">Nothing waiting for you.</p>
+<% } else { %>
+<div class="table-wrap"><table>
+  <thead><tr><th>Paper</th><th>Course</th><th>Year</th><th>Sem</th><th>Uploaded by</th><th>Waiting since (UTC)</th><th></th></tr></thead>
+  <tbody>
+  <% papers.forEach(function (p) { %>
+    <tr>
+      <td><strong><%= p.code %> – <%= p.type === 'ca' ? 'CA' : 'Exam' %></strong></td>
+      <td><%= p.title %></td>
+      <td><%= fmtYear(p.year) %></td>
+      <td><%= p.semester %></td>
+      <td><%= p.uploader_name || '—' %></td>
+      <td><%= p.updated_at %></td>
+      <td><a class="btn" href="/admin/pdf-check/<%= p.id %>">Check</a></td>
+    </tr>
+  <% }); %>
+  </tbody>
+</table></div>
+<% } %>
+
+<% if (hidden > 0) { %>
+  <p class="hint" style="margin-top:14px"><%= hidden %> other paper<%= hidden === 1 ? ' is' : 's are' %> waiting, but you created or edited <%= hidden === 1 ? 'it' : 'them' %>, so someone else must check <%= hidden === 1 ? 'it' : 'them' %>.</p>
+<% } %>
+<%- include('partials/footer') %>

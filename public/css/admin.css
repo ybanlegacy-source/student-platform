@@ -140,3 +140,12 @@ a.btn-light{border:1.5px solid var(--border);background:#fff;color:var(--text)}
 .edit-block summary{cursor:pointer;color:var(--indigo);font-weight:600}
 @media(max-width:900px){.twocol{grid-template-columns:1fr}}
 @media(max-width:720px){.formgrid{grid-template-columns:1fr}.facts{grid-template-columns:1fr}.modal{padding:16px}}
+
+
+.btn.good{background:var(--green);border-color:var(--green)}
+.btn.good:hover{background:#278a62}
+.checkgrid{display:grid;grid-template-columns:1.3fr .8fr;gap:16px;align-items:start}
+.pdfframe{width:100%;height:78vh;border:1.5px solid var(--border);border-radius:12px;background:#f3f2ef}
+.checks{margin:0 0 14px;padding-left:18px;color:var(--muted)}
+.checks li{margin:4px 0}
+@media(max-width:900px){.checkgrid{grid-template-columns:1fr}.pdfframe{height:60vh}}

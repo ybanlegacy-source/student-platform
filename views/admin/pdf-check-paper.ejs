@@ -1,0 +1,74 @@
+<%- include('partials/header', { title: 'Check PDF', active: 'pdf-check' }) %>
+<div class="pagehead split">
+  <div>
+    <div class="eyebrow">PDF Check</div>
+    <h1><%= paper.code %> – <%= paper.type === 'ca' ? 'CA' : 'Exam' %> <%= fmtYear(paper.year) %></h1>
+    <div class="sub"><%= paper.title %> · <%= paper.dept_name %> · Semester <%= paper.semester %></div>
+  </div>
+  <a href="/admin/pdf-check" class="btn-light">← Queue</a>
+</div>
+
+<% if (error) { %><p class="flash error" role="alert"><%= error %></p><% } %>
+
+<div class="checkgrid">
+  <div>
+    <iframe class="pdfframe" src="/admin/pdf-check/<%= paper.id %>/pdf" title="Paper PDF"></iframe>
+    <p style="margin-top:10px"><a class="btn-light" href="/admin/pdf-check/<%= paper.id %>/pdf" target="_blank" rel="noopener">Open PDF in a new tab</a>
+      <span class="hint">Use this on a phone, where the preview may show only the first page.</span></p>
+  </div>
+
+  <div>
+    <section class="card">
+      <h2>Check these</h2>
+      <ul class="checks">
+        <li>Every page is present and in order</li>
+        <li>Text and diagrams are readable</li>
+        <li>The PDF matches the course, type and year below</li>
+        <li>Nothing is cropped or cut off</li>
+      </ul>
+      <dl class="facts">
+        <dt>Faculty</dt><dd><%= paper.faculty_name %></dd>
+        <dt>Department</dt><dd><%= paper.dept_name %></dd>
+        <dt>Course</dt><dd><%= paper.code %> · <%= paper.title %></dd>
+        <dt>Level</dt><dd><%= paper.level %></dd>
+        <dt>Type</dt><dd><%= paper.type === 'ca' ? 'CA' : 'Exam' %></dd>
+        <dt>Academic year</dt><dd><%= fmtYear(paper.year) %></dd>
+        <dt>Semester</dt><dd><%= paper.semester === 1 ? 'First' : 'Second' %></dd>
+        <dt>Source</dt><dd><%= paper.source_note || '—' %></dd>
+        <dt>Permission note</dt><dd><%= paper.permission_note || '—' %></dd>
+        <dt>Uploaded by</dt><dd><%= paper.uploader_name || '—' %></dd>
+      </dl>
+    </section>
+
+    <section class="card">
+      <h2>Your decision</h2>
+      <form method="post" action="/admin/pdf-check/<%= paper.id %>/pass" onsubmit="return confirm('Pass this PDF?')">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="pdf_ref" value="<%= paper.pdf_path %>">
+        <button type="submit" class="btn good">✓ Pass this PDF</button>
+      </form>
+
+      <form method="post" action="/admin/pdf-check/<%= paper.id %>/reject" style="margin-top:18px">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="pdf_ref" value="<%= paper.pdf_path %>">
+        <div class="field"><label for="reason">Send back to the uploader</label>
+          <textarea id="reason" name="reason" maxlength="500" required placeholder="What is wrong? e.g. page 3 is missing or blurry."><%= reason %></textarea>
+          <small>The uploader will see this reason.</small></div>
+        <button type="submit" style="margin-top:10px">Send back</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>History</h2>
+      <div class="list">
+        <% history.forEach(function (h) { %>
+        <div class="listrow"><div class="grow">
+          <strong><%= eventLabel[h.action] || h.action %></strong>
+          <small><%= h.name || 'Unknown' %> · <%= h.created_at %> UTC<%= h.detail ? ' · ' + h.detail : '' %></small>
+        </div></div>
+        <% }); %>
+      </div>
+    </section>
+  </div>
+</div>
+<%- include('partials/footer') %>
