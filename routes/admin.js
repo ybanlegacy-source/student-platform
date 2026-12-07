@@ -5,8 +5,10 @@ const { hashPassword, verifyPassword, validatePassword } = require('../lib/passw
 const {
   cookieBase, parseCookies, safeEqual, normalizeIdentifier,
   createSession, destroySession, loadSession,
-  requireLogin, csrfCheck, isThrottled
+  requireLogin, requireRole, csrfCheck, isThrottled
 } = require('../lib/auth');
+const { navFor } = require('../lib/nav');
+const { canReview, canPublish } = require('../lib/permissions');
 
 const router = express.Router();
 const LOGIN_TOKEN_COOKIE = 'lct';
@@ -16,6 +18,10 @@ const DUMMY_HASH = hashPassword('timing-equaliser-not-a-real-password');
 router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 router.use(express.urlencoded({ extended: false, limit: '20kb' }));
 router.use(loadSession);
+router.use((req, res, next) => {
+  res.locals.navItems = req.staff ? navFor(req.staff.role) : [];
+  next();
+});
 
 function renderLogin(res, status, error, identifier) {
   const lct = crypto.randomBytes(24).toString('hex');
@@ -65,8 +71,62 @@ router.post('/login', (req, res) => {
   res.redirect(staff.must_change_password ? '/admin/change-password' : '/admin');
 });
 
+function statusCounts(extraWhere, params) {
+  const rows = db.prepare(
+    `SELECT status, COUNT(*) AS c FROM papers WHERE archived = 0 ${extraWhere} GROUP BY status`
+  ).all(...params);
+  const out = { draft: 0, pdf_check: 0, ready: 0, published: 0 };
+  rows.forEach((r) => { out[r.status] = r.c; });
+  return out;
+}
+
+function papersWithStatus(status) {
+  return db.prepare(
+    `SELECT p.id, c.code, c.title, p.type, p.year, p.semester
+     FROM papers p JOIN courses c ON c.id = p.course_id
+     WHERE p.status = ? AND p.archived = 0
+     ORDER BY p.updated_at LIMIT 200`
+  ).all(status);
+}
+
 router.get('/', requireLogin, (req, res) => {
-  res.render('admin/home');
+  const staff = req.staff;
+  const data = {
+    counts: null, staffCount: null, recent: [],
+    drafts: [], waitingCount: 0, waiting: [], publishCount: 0, toPublish: []
+  };
+
+  if (staff.role === 'manager') {
+    data.counts = statusCounts('', []);
+    data.staffCount = db.prepare('SELECT COUNT(*) AS c FROM staff WHERE active = 1').get().c;
+    data.recent = db.prepare(
+      `SELECT a.action, a.detail, a.created_at, s.name
+       FROM audit_log a LEFT JOIN staff s ON s.id = a.staff_id
+       ORDER BY a.id DESC LIMIT 10`
+    ).all();
+  }
+
+  if (staff.role === 'uploader') {
+    data.counts = statusCounts('AND created_by = ?', [staff.id]);
+    data.drafts = db.prepare(
+      `SELECT p.id, c.code, c.title, p.type, p.year, p.semester,
+         (SELECT action FROM paper_events e WHERE e.paper_id = p.id ORDER BY e.id DESC LIMIT 1) AS last_action
+       FROM papers p JOIN courses c ON c.id = p.course_id
+       WHERE p.created_by = ? AND p.status = 'draft' AND p.archived = 0
+       ORDER BY p.updated_at DESC LIMIT 10`
+    ).all(staff.id);
+  }
+
+  if (staff.role === 'reviewer' || staff.role === 'manager') {
+    const waiting = papersWithStatus('pdf_check').filter((p) => canReview(staff, p.id).ok);
+    const toPublish = papersWithStatus('ready').filter((p) => canPublish(staff, p.id).ok);
+    data.waitingCount = waiting.length;
+    data.waiting = waiting.slice(0, 10);
+    data.publishCount = toPublish.length;
+    data.toPublish = toPublish.slice(0, 10);
+  }
+
+  res.render('admin/home', data);
 });
 
 router.get('/change-password', requireLogin, (req, res) => {
@@ -108,4 +168,18 @@ router.post('/logout', requireLogin, csrfCheck, (req, res) => {
   res.redirect('/admin/login');
 });
 
+router.use('/catalog', requireLogin, requireRole('uploader', 'manager'), require('./catalog'));
+const soon = (key, title, roles) => [
+  requireLogin,
+  requireRole(...roles),
+  (req, res) => res.render('admin/soon', { title, active: key })
+];
+
+router.get('/papers',    ...soon('papers',    'Papers',    ['uploader', 'manager']));
+router.get('/pdf-check', ...soon('pdf-check', 'PDF Check', ['reviewer', 'manager']));
+router.get('/publish',   ...soon('publish',   'Publish',   ['reviewer', 'manager']));
+router.get('/team',      ...soon('team',      'Team',      ['manager']));
+router.get('/sales',     ...soon('sales',     'Sales',     ['manager']));
+
+router.use(requireLogin, (req, res) => res.status(404).render('admin/404'));
 module.exports = router;

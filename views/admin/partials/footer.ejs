@@ -1,0 +1,13 @@
+  </main>
+</div>
+<script>
+  (function () {
+    var btn = document.getElementById('menuBtn');
+    btn.addEventListener('click', function () {
+      var open = document.body.classList.toggle('menu-open');
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  })();
+</script>
+</body>
+</html>

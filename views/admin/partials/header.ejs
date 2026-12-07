@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= title %> · Admin</title>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+<div class="shell">
+  <header class="mobilebar">
+    <button type="button" class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="sidebar">Menu</button>
+    <span class="brand-sm">Past Questions</span>
+  </header>
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">Past Questions<small>Admin</small></div>
+    <nav>
+      <% navItems.forEach(function (item) { %>
+        <% if (item.ready) { %>
+          <a href="<%= item.href %>" class="nav-item<%= active === item.key ? ' active' : '' %>"><%= item.label %></a>
+        <% } else { %>
+          <span class="nav-item disabled" aria-disabled="true"><%= item.label %><em>Soon</em></span>
+        <% } %>
+      <% }); %>
+    </nav>
+    <div class="who">
+      <strong><%= staff.name %></strong>
+      <span><%= staff.role %></span>
+      <a href="/admin/change-password">Change password</a>
+      <form method="post" action="/admin/logout">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit">Sign out</button>
+      </form>
+    </div>
+  </aside>
+  <main class="content">

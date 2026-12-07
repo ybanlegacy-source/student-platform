@@ -1,0 +1,152 @@
+<%- include('partials/header', { title: 'Catalog', active: 'catalog' }) %>
+<h1>Catalog</h1>
+<p class="lead">Faculties, departments and courses. Nothing is deleted, only archived.</p>
+
+<% if (error) { %><p class="flash error" role="alert"><%= error %></p><% } %>
+<% if (saved) { %><p class="flash ok">Saved.</p><% } %>
+
+<p class="crumbs">
+  <a href="/admin/catalog">Faculties</a>
+  <% if (faculty) { %> › <a href="/admin/catalog?faculty=<%= faculty.id %>"><%= faculty.name %></a><% } %>
+  <% if (department) { %> › <%= department.name %><% } %>
+</p>
+
+<!-- FACULTIES -->
+<section class="panel">
+  <h2>Faculties</h2>
+  <form method="post" action="/admin/catalog/faculty/add" class="add-form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <label>New faculty <input name="name" maxlength="100" required></label>
+    <button type="submit" class="btn">Add faculty</button>
+  </form>
+  <% if (faculties.length === 0) { %>
+    <p class="empty" style="margin-top:16px">No faculties yet. Add the first one above.</p>
+  <% } else { %>
+  <ul class="list">
+    <% faculties.forEach(function (f) { %>
+    <li class="row<%= f.archived ? ' archived' : '' %><%= faculty && faculty.id === f.id ? ' current' : '' %>">
+      <div class="row-main">
+        <a href="/admin/catalog?faculty=<%= f.id %>"><%= f.name %></a>
+        <span class="meta"><%= f.dep_count %> department<%= f.dep_count === 1 ? '' : 's' %></span>
+        <% if (f.archived) { %><span class="tag gray">Archived</span><% } %>
+      </div>
+      <div class="row-actions">
+        <details><summary>Edit</summary>
+          <form method="post" action="/admin/catalog/faculty/<%= f.id %>/rename" class="inline-form">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input name="name" value="<%= f.name %>" maxlength="100" required>
+            <button type="submit" class="btn">Save</button>
+          </form>
+        </details>
+        <form method="post" action="/admin/catalog/faculty/<%= f.id %>/<%= f.archived ? 'restore' : 'archive' %>"
+              <% if (!f.archived) { %>onsubmit="return confirm('Archive this faculty?')"<% } %>>
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="link-btn"><%= f.archived ? 'Restore' : 'Archive' %></button>
+        </form>
+      </div>
+    </li>
+    <% }); %>
+  </ul>
+  <% } %>
+</section>
+
+<!-- DEPARTMENTS -->
+<% if (faculty) { %>
+<section class="panel">
+  <h2>Departments in <%= faculty.name %></h2>
+  <% if (!faculty.archived) { %>
+  <form method="post" action="/admin/catalog/department/add" class="add-form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="faculty_id" value="<%= faculty.id %>">
+    <label>New department <input name="name" maxlength="100" required></label>
+    <button type="submit" class="btn">Add department</button>
+  </form>
+  <% } %>
+  <% if (departments.length === 0) { %>
+    <p class="empty" style="margin-top:16px">No departments in this faculty yet.</p>
+  <% } else { %>
+  <ul class="list">
+    <% departments.forEach(function (d) { %>
+    <li class="row<%= d.archived ? ' archived' : '' %><%= department && department.id === d.id ? ' current' : '' %>">
+      <div class="row-main">
+        <a href="/admin/catalog?faculty=<%= faculty.id %>&department=<%= d.id %>"><%= d.name %></a>
+        <span class="meta"><%= d.course_count %> course<%= d.course_count === 1 ? '' : 's' %></span>
+        <% if (d.archived) { %><span class="tag gray">Archived</span><% } %>
+      </div>
+      <div class="row-actions">
+        <details><summary>Edit</summary>
+          <form method="post" action="/admin/catalog/department/<%= d.id %>/rename" class="inline-form">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input name="name" value="<%= d.name %>" maxlength="100" required>
+            <button type="submit" class="btn">Save</button>
+          </form>
+        </details>
+        <form method="post" action="/admin/catalog/department/<%= d.id %>/<%= d.archived ? 'restore' : 'archive' %>"
+              <% if (!d.archived) { %>onsubmit="return confirm('Archive this department?')"<% } %>>
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="link-btn"><%= d.archived ? 'Restore' : 'Archive' %></button>
+        </form>
+      </div>
+    </li>
+    <% }); %>
+  </ul>
+  <% } %>
+</section>
+<% } %>
+
+<!-- COURSES -->
+<% if (department) { %>
+<section class="panel">
+  <h2>Courses in <%= department.name %></h2>
+  <% if (!department.archived) { %>
+  <form method="post" action="/admin/catalog/course/add" class="add-form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="department_id" value="<%= department.id %>">
+    <label>Code <input name="code" placeholder="CSC 201" maxlength="12" required></label>
+    <label>Title <input name="title" maxlength="150" required></label>
+    <label>Level
+      <select name="level">
+        <% levels.forEach(function (l) { %><option value="<%= l %>"><%= l %></option><% }); %>
+      </select>
+    </label>
+    <button type="submit" class="btn">Add course</button>
+  </form>
+  <% } %>
+  <% if (courses.length === 0) { %>
+    <p class="empty" style="margin-top:16px">No courses in this department yet.</p>
+  <% } else { %>
+  <ul class="list">
+    <% courses.forEach(function (c) { %>
+    <li class="row<%= c.archived ? ' archived' : '' %>">
+      <div class="row-main">
+        <strong><%= c.code %></strong>
+        <span><%= c.title %></span>
+        <span class="meta">Level <%= c.level %> · <%= c.total_papers %> paper<%= c.total_papers === 1 ? '' : 's' %></span>
+        <% if (c.archived) { %><span class="tag gray">Archived</span><% } %>
+      </div>
+      <div class="row-actions">
+        <details><summary>Edit</summary>
+          <form method="post" action="/admin/catalog/course/<%= c.id %>/edit" class="inline-form">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input name="code" value="<%= c.code %>" maxlength="12" <%= c.total_papers > 0 ? 'disabled' : '' %> required>
+            <select name="level" <%= c.total_papers > 0 ? 'disabled' : '' %>>
+              <% levels.forEach(function (l) { %><option value="<%= l %>" <%= l === c.level ? 'selected' : '' %>><%= l %></option><% }); %>
+            </select>
+            <input name="title" value="<%= c.title %>" maxlength="150" required>
+            <button type="submit" class="btn">Save</button>
+            <% if (c.total_papers > 0) { %><p class="hint">Code and level are locked because this course has papers.</p><% } %>
+          </form>
+        </details>
+        <form method="post" action="/admin/catalog/course/<%= c.id %>/<%= c.archived ? 'restore' : 'archive' %>"
+              <% if (!c.archived) { %>onsubmit="return confirm('Archive this course?')"<% } %>>
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="link-btn"><%= c.archived ? 'Restore' : 'Archive' %></button>
+        </form>
+      </div>
+    </li>
+    <% }); %>
+  </ul>
+  <% } %>
+</section>
+<% } %>
+<%- include('partials/footer') %>

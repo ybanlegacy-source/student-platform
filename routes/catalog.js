@@ -1,0 +1,262 @@
+const express = require('express');
+const { db, logAudit } = require('../db');
+const { LEVELS } = require('../config');
+const { csrfCheck } = require('../lib/auth');
+
+const router = express.Router();
+router.use((req, res, next) => (req.method === 'POST' ? csrfCheck(req, res, next) : next()));
+
+const cleanName = (v) => String(v || '').replace(/\s+/g, ' ').trim();
+const toId = (v) => { const n = parseInt(v, 10); return Number.isInteger(n) && n > 0 ? n : null; };
+const isUnique = (e) => String((e && e.message) || '').includes('UNIQUE');
+
+// "csc201" or "CSC 201" -> "CSC 201"
+function normalizeCode(raw) {
+  const m = String(raw || '').trim().match(/^([A-Za-z]{2,5})\s*(\d{3,4}[A-Za-z]?)$/);
+  return m ? `${m[1].toUpperCase()} ${m[2].toUpperCase()}` : null;
+}
+
+const getFaculty = (id) => db.prepare('SELECT * FROM faculties WHERE id = ?').get(id);
+const getDept = (id) => db.prepare('SELECT * FROM departments WHERE id = ?').get(id);
+const getCourse = (id) => db.prepare(
+  `SELECT c.*, d.faculty_id,
+     (SELECT COUNT(*) FROM papers p WHERE p.course_id = c.id) AS total_papers,
+     (SELECT COUNT(*) FROM papers p WHERE p.course_id = c.id AND p.archived = 0) AS active_papers
+   FROM courses c JOIN departments d ON d.id = c.department_id WHERE c.id = ?`
+).get(id);
+
+function show(req, res, o) {
+  const faculties = db.prepare(
+    `SELECT f.*, (SELECT COUNT(*) FROM departments d WHERE d.faculty_id = f.id AND d.archived = 0) AS dep_count
+     FROM faculties f ORDER BY f.archived, f.name COLLATE NOCASE`
+  ).all();
+  const faculty = o.facultyId ? faculties.find((f) => f.id === o.facultyId) || null : null;
+  let departments = [], department = null, courses = [];
+  if (faculty) {
+    departments = db.prepare(
+      `SELECT d.*, (SELECT COUNT(*) FROM courses c WHERE c.department_id = d.id AND c.archived = 0) AS course_count
+       FROM departments d WHERE d.faculty_id = ? ORDER BY d.archived, d.name COLLATE NOCASE`
+    ).all(faculty.id);
+    department = o.departmentId ? departments.find((d) => d.id === o.departmentId) || null : null;
+    if (department) {
+      courses = db.prepare(
+        `SELECT c.*, (SELECT COUNT(*) FROM papers p WHERE p.course_id = c.id) AS total_papers
+         FROM courses c WHERE c.department_id = ? ORDER BY c.archived, c.level, c.code`
+      ).all(department.id);
+    }
+  }
+  res.status(o.status || 200).render('admin/catalog', {
+    faculties, faculty, departments, department, courses,
+    levels: LEVELS, error: o.error || null, saved: !!o.saved
+  });
+}
+
+function back(res, facultyId, departmentId) {
+  const q = [];
+  if (facultyId) q.push('faculty=' + facultyId);
+  if (departmentId) q.push('department=' + departmentId);
+  q.push('saved=1');
+  res.redirect('/admin/catalog?' + q.join('&'));
+}
+
+const gone = (req, res) => show(req, res, { error: 'That item no longer exists.', status: 404 });
+
+router.get('/', (req, res) => {
+  show(req, res, {
+    facultyId: toId(req.query.faculty),
+    departmentId: toId(req.query.department),
+    saved: req.query.saved === '1'
+  });
+});
+
+/* ---------- Faculties ---------- */
+router.post('/faculty/add', (req, res) => {
+  const name = cleanName(req.body.name);
+  if (!name || name.length > 100) {
+    return show(req, res, { error: 'Enter a faculty name (up to 100 characters).', status: 400 });
+  }
+  try {
+    const info = db.prepare('INSERT INTO faculties (name, created_by) VALUES (?, ?)').run(name, req.staff.id);
+    logAudit(req.staff.id, 'catalog_faculty_add', name, req.ip);
+    back(res, Number(info.lastInsertRowid));
+  } catch (e) {
+    if (!isUnique(e)) throw e;
+    show(req, res, { error: 'A faculty with that name already exists (it may be archived).', status: 400 });
+  }
+});
+
+router.post('/faculty/:id/rename', (req, res) => {
+  const f = getFaculty(toId(req.params.id));
+  if (!f) return gone(req, res);
+  const name = cleanName(req.body.name);
+  if (!name || name.length > 100) {
+    return show(req, res, { facultyId: f.id, error: 'Enter a faculty name (up to 100 characters).', status: 400 });
+  }
+  try {
+    db.prepare('UPDATE faculties SET name = ? WHERE id = ?').run(name, f.id);
+    logAudit(req.staff.id, 'catalog_faculty_rename', `${f.name} -> ${name}`, req.ip);
+    back(res, f.id);
+  } catch (e) {
+    if (!isUnique(e)) throw e;
+    show(req, res, { facultyId: f.id, error: 'Another faculty already has that name.', status: 400 });
+  }
+});
+
+router.post('/faculty/:id/archive', (req, res) => {
+  const f = getFaculty(toId(req.params.id));
+  if (!f) return gone(req, res);
+  const n = db.prepare('SELECT COUNT(*) AS c FROM departments WHERE faculty_id = ? AND archived = 0').get(f.id).c;
+  if (n > 0) {
+    return show(req, res, { facultyId: f.id, error: `Archive its ${n} active department(s) first.`, status: 400 });
+  }
+  db.prepare('UPDATE faculties SET archived = 1 WHERE id = ?').run(f.id);
+  logAudit(req.staff.id, 'catalog_faculty_archive', f.name, req.ip);
+  back(res);
+});
+
+router.post('/faculty/:id/restore', (req, res) => {
+  const f = getFaculty(toId(req.params.id));
+  if (!f) return gone(req, res);
+  db.prepare('UPDATE faculties SET archived = 0 WHERE id = ?').run(f.id);
+  logAudit(req.staff.id, 'catalog_faculty_restore', f.name, req.ip);
+  back(res, f.id);
+});
+
+/* ---------- Departments ---------- */
+router.post('/department/add', (req, res) => {
+  const f = getFaculty(toId(req.body.faculty_id));
+  if (!f) return gone(req, res);
+  if (f.archived) return show(req, res, { facultyId: f.id, error: 'Restore this faculty before adding to it.', status: 400 });
+  const name = cleanName(req.body.name);
+  if (!name || name.length > 100) {
+    return show(req, res, { facultyId: f.id, error: 'Enter a department name (up to 100 characters).', status: 400 });
+  }
+  try {
+    const info = db.prepare('INSERT INTO departments (faculty_id, name, created_by) VALUES (?, ?, ?)')
+      .run(f.id, name, req.staff.id);
+    logAudit(req.staff.id, 'catalog_department_add', `${f.name} / ${name}`, req.ip);
+    back(res, f.id, Number(info.lastInsertRowid));
+  } catch (e) {
+    if (!isUnique(e)) throw e;
+    show(req, res, { facultyId: f.id, error: 'This faculty already has a department with that name (it may be archived).', status: 400 });
+  }
+});
+
+router.post('/department/:id/rename', (req, res) => {
+  const d = getDept(toId(req.params.id));
+  if (!d) return gone(req, res);
+  const name = cleanName(req.body.name);
+  if (!name || name.length > 100) {
+    return show(req, res, { facultyId: d.faculty_id, departmentId: d.id, error: 'Enter a department name (up to 100 characters).', status: 400 });
+  }
+  try {
+    db.prepare('UPDATE departments SET name = ? WHERE id = ?').run(name, d.id);
+    logAudit(req.staff.id, 'catalog_department_rename', `${d.name} -> ${name}`, req.ip);
+    back(res, d.faculty_id, d.id);
+  } catch (e) {
+    if (!isUnique(e)) throw e;
+    show(req, res, { facultyId: d.faculty_id, departmentId: d.id, error: 'Another department in this faculty already has that name.', status: 400 });
+  }
+});
+
+router.post('/department/:id/archive', (req, res) => {
+  const d = getDept(toId(req.params.id));
+  if (!d) return gone(req, res);
+  const n = db.prepare('SELECT COUNT(*) AS c FROM courses WHERE department_id = ? AND archived = 0').get(d.id).c;
+  if (n > 0) {
+    return show(req, res, { facultyId: d.faculty_id, departmentId: d.id, error: `Archive its ${n} active course(s) first.`, status: 400 });
+  }
+  db.prepare('UPDATE departments SET archived = 1 WHERE id = ?').run(d.id);
+  logAudit(req.staff.id, 'catalog_department_archive', d.name, req.ip);
+  back(res, d.faculty_id);
+});
+
+router.post('/department/:id/restore', (req, res) => {
+  const d = getDept(toId(req.params.id));
+  if (!d) return gone(req, res);
+  const f = getFaculty(d.faculty_id);
+  if (f.archived) {
+    return show(req, res, { facultyId: f.id, error: 'Restore the faculty first.', status: 400 });
+  }
+  db.prepare('UPDATE departments SET archived = 0 WHERE id = ?').run(d.id);
+  logAudit(req.staff.id, 'catalog_department_restore', d.name, req.ip);
+  back(res, d.faculty_id, d.id);
+});
+
+/* ---------- Courses ---------- */
+router.post('/course/add', (req, res) => {
+  const d = getDept(toId(req.body.department_id));
+  if (!d) return gone(req, res);
+  const ctx = { facultyId: d.faculty_id, departmentId: d.id, status: 400 };
+  if (d.archived) return show(req, res, { ...ctx, error: 'Restore this department before adding courses.' });
+
+  const code = normalizeCode(req.body.code);
+  const title = cleanName(req.body.title);
+  const level = parseInt(req.body.level, 10);
+  if (!code) return show(req, res, { ...ctx, error: 'Course code must look like CSC 201 (letters, then 3 or 4 digits).' });
+  if (!title || title.length > 150) return show(req, res, { ...ctx, error: 'Enter a course title (up to 150 characters).' });
+  if (!LEVELS.includes(level)) return show(req, res, { ...ctx, error: 'Choose a valid level.' });
+
+  try {
+    db.prepare('INSERT INTO courses (department_id, level, code, title, created_by) VALUES (?, ?, ?, ?, ?)')
+      .run(d.id, level, code, title, req.staff.id);
+    logAudit(req.staff.id, 'catalog_course_add', `${code} (L${level}) in ${d.name}`, req.ip);
+    back(res, d.faculty_id, d.id);
+  } catch (e) {
+    if (!isUnique(e)) throw e;
+    show(req, res, { ...ctx, error: `${code} already exists in this department (it may be archived).` });
+  }
+});
+
+router.post('/course/:id/edit', (req, res) => {
+  const c = getCourse(toId(req.params.id));
+  if (!c) return gone(req, res);
+  const ctx = { facultyId: c.faculty_id, departmentId: c.department_id, status: 400 };
+
+  const title = cleanName(req.body.title);
+  if (!title || title.length > 150) return show(req, res, { ...ctx, error: 'Enter a course title (up to 150 characters).' });
+
+  let code = c.code, level = c.level;
+  if (c.total_papers === 0) {           // code and level are locked once papers exist
+    code = normalizeCode(req.body.code);
+    level = parseInt(req.body.level, 10);
+    if (!code) return show(req, res, { ...ctx, error: 'Course code must look like CSC 201.' });
+    if (!LEVELS.includes(level)) return show(req, res, { ...ctx, error: 'Choose a valid level.' });
+  }
+  try {
+    db.prepare('UPDATE courses SET code = ?, title = ?, level = ? WHERE id = ?').run(code, title, level, c.id);
+    logAudit(req.staff.id, 'catalog_course_edit', `${c.code} -> ${code}, L${level}, ${title}`, req.ip);
+    back(res, c.faculty_id, c.department_id);
+  } catch (e) {
+    if (!isUnique(e)) throw e;
+    show(req, res, { ...ctx, error: `${code} already exists in this department.` });
+  }
+});
+
+router.post('/course/:id/archive', (req, res) => {
+  const c = getCourse(toId(req.params.id));
+  if (!c) return gone(req, res);
+  if (c.active_papers > 0) {
+    return show(req, res, {
+      facultyId: c.faculty_id, departmentId: c.department_id, status: 400,
+      error: `${c.code} still has ${c.active_papers} active paper(s). Archive those first.`
+    });
+  }
+  db.prepare('UPDATE courses SET archived = 1 WHERE id = ?').run(c.id);
+  logAudit(req.staff.id, 'catalog_course_archive', c.code, req.ip);
+  back(res, c.faculty_id, c.department_id);
+});
+
+router.post('/course/:id/restore', (req, res) => {
+  const c = getCourse(toId(req.params.id));
+  if (!c) return gone(req, res);
+  const d = getDept(c.department_id);
+  if (d.archived) {
+    return show(req, res, { facultyId: c.faculty_id, departmentId: d.id, status: 400, error: 'Restore the department first.' });
+  }
+  db.prepare('UPDATE courses SET archived = 0 WHERE id = ?').run(c.id);
+  logAudit(req.staff.id, 'catalog_course_restore', c.code, req.ip);
+  back(res, c.faculty_id, c.department_id);
+});
+
+module.exports = router;

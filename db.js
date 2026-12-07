@@ -7,7 +7,7 @@ const PRIVATE_DIR = path.join(__dirname, 'private', 'uploads');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(PRIVATE_DIR, { recursive: true });
 
-const db = new Database(path.join(DATA_DIR, 'platform.sqlite'));
+const db = new Database(process.env.DB_PATH || path.join(DATA_DIR, 'platform.sqlite'));
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
