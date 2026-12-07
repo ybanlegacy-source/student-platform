@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin</title>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/admin-auth.css">
+</head>
+<body>
+  <main class="card">
+    <h1>You are signed in</h1>
+    <p class="sub"><strong><%= staff.name %></strong> (<%= staff.role %>)</p>
+    <p class="note">Login works. The real dashboard arrives in Piece 3.</p>
+    <p class="sub"><a href="/admin/change-password">Change password</a></p>
+    <form method="post" action="/admin/logout">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button type="submit" class="secondary">Sign out</button>
+    </form>
+  </main>
+</body>
+</html>

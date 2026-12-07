@@ -4,6 +4,7 @@ const PDFDocument = require('pdfkit');
 const { db } = require('./db');
 
 const app = express();
+app.disable('x-powered-by');
 const PORT = process.env.PORT || 3000;
 
 // Tell Express to use EJS for templating
@@ -12,6 +13,7 @@ app.set('views', path.join(__dirname, 'views'));
 
 // Serve CSS, JS, images from the "public" folder
 app.use(express.static(path.join(__dirname, 'public')));
+app.use('/admin', require('./routes/admin'));
 
 // Routes
 app.get('/', (req, res) => {
