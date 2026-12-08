@@ -13,143 +13,166 @@
 
   <div class="page-center">
 
-    <div class="eyebrow" id="type-label">Loading...</div>
+    <div class="eyebrow"><%= typeLabel %></div>
     <h1>Narrow it down</h1>
-    <p class="sub">Pick your faculty, department, level, year, and semester to see matching courses.</p>
 
-    <form class="filter-form" id="filter-form">
+    <% if (data.length === 0) { %>
+      <p class="sub">There are no <%= type === 'exam' ? 'exam' : 'CA' %> papers available yet. Please check back soon.</p>
+      <a href="/what-do-you-need" class="btn btn-primary">Back</a>
+    <% } else { %>
+      <p class="sub">Pick your faculty, department, level, year, and semester to see matching courses.</p>
 
-      <div class="filter-group">
-        <label for="faculty">Faculty</label>
-        <select id="faculty" required>
-          <option value="" disabled selected>Select faculty</option>
-          <option value="science">Faculty of Science</option>
-          <option value="arts">Faculty of Arts</option>
-          <option value="engineering">Faculty of Engineering</option>
-          <option value="law">Faculty of Law</option>
-        </select>
-      </div>
+      <form class="filter-form" id="filter-form">
 
-      <div class="filter-group">
-        <label for="department">Department</label>
-        <select id="department" required disabled>
-          <option value="" disabled selected>Select faculty first</option>
-        </select>
-      </div>
+        <div class="filter-group">
+          <label for="faculty">Faculty</label>
+          <select id="faculty" required>
+            <option value="" disabled selected>Select faculty</option>
+          </select>
+        </div>
 
-      <div class="filter-group">
-        <label for="level">Level</label>
-        <select id="level" required disabled>
-          <option value="" disabled selected>Select department first</option>
-        </select>
-      </div>
+        <div class="filter-group">
+          <label for="department">Department</label>
+          <select id="department" required disabled>
+            <option value="" disabled selected>Select faculty first</option>
+          </select>
+        </div>
 
-      <div class="filter-group">
-        <label for="year">Academic year</label>
-        <select id="year" required disabled>
-          <option value="" disabled selected>Select level first</option>
-        </select>
-      </div>
+        <div class="filter-group">
+          <label for="level">Level</label>
+          <select id="level" required disabled>
+            <option value="" disabled selected>Select department first</option>
+          </select>
+        </div>
 
-      <div class="filter-group">
-        <label for="semester">Semester</label>
-        <select id="semester" required disabled>
-          <option value="" disabled selected>Select year first</option>
-        </select>
-      </div>
+        <div class="filter-group">
+          <label for="year">Academic year</label>
+          <select id="year" required disabled>
+            <option value="" disabled selected>Select level first</option>
+          </select>
+        </div>
 
-      <button type="submit" class="btn btn-primary" id="proceed-btn" disabled>
-        Proceeder 
-      </button>
+        <div class="filter-group">
+          <label for="semester">Semester</label>
+          <select id="semester" required disabled>
+            <option value="" disabled selected>Select year first</option>
+          </select>
+        </div>
 
-    </form>
+        <button type="submit" class="btn btn-primary" id="proceed-btn" disabled>
+          Proceed
+        </button>
+
+      </form>
+    <% } %>
 
   </div>
 
+<% if (data.length > 0) { %>
+<script type="application/json" id="filter-data"><%- JSON.stringify(data).replace(/</g, '\\u003c') %></script>
 <script>
-  // Read the type (ca/exam) from the URL
-  const params = new URLSearchParams(window.location.search);
-  const type = params.get('type') || 'ca';
-  document.getElementById('type-label').textContent =
-    type === 'exam' ? 'Exam questions' : 'CA questions';
+(function () {
+  var DATA = JSON.parse(document.getElementById('filter-data').textContent);
+  var TYPE = <%- JSON.stringify(type) %>;
 
-  // Placeholder department data per faculty — swap with real data later
-  const departmentsByFaculty = {
-    science: ['Computer Science', 'Biochemistry', 'Physics', 'Mathematics'],
-    arts: ['English', 'History', 'Philosophy'],
-    engineering: ['Civil Engineering', 'Electrical Engineering', 'Mechanical Engineering'],
-    law: ['Common Law', 'Business Law']
-  };
+  var facultyEl = document.getElementById('faculty');
+  var departmentEl = document.getElementById('department');
+  var levelEl = document.getElementById('level');
+  var yearEl = document.getElementById('year');
+  var semesterEl = document.getElementById('semester');
+  var proceedBtn = document.getElementById('proceed-btn');
 
-  const levels = ['100', '200', '300', '400', '500'];
-  const years = ['2025/2026', '2024/2025', '2023/2024', '2022/2023', '2021/2022', '2020/2021'];
-  const semesters = ['First Semester', 'Second Semester'];
+  var fac = null, dep = null, lev = null, yr = null;
 
-  const facultyEl = document.getElementById('faculty');
-  const departmentEl = document.getElementById('department');
-  const levelEl = document.getElementById('level');
-  const yearEl = document.getElementById('year');
-  const semesterEl = document.getElementById('semester');
-  const proceedBtn = document.getElementById('proceed-btn');
+  function yearLabel(y) { return y + '/' + (y + 1); }
+  function semLabel(s) { return s === 1 ? 'First Semester' : 'Second Semester'; }
 
-  function fillOptions(selectEl, options, placeholder){
-    selectEl.innerHTML = `<option value="" disabled selected>${placeholder}</option>`;
-    options.forEach(opt => {
-      const optionEl = document.createElement('option');
-      optionEl.value = opt;
-      optionEl.textContent = opt;
-      selectEl.appendChild(optionEl);
+  function fill(sel, list, placeholder, value, text) {
+    sel.innerHTML = '';
+    var ph = document.createElement('option');
+    ph.value = ''; ph.disabled = true; ph.selected = true; ph.textContent = placeholder;
+    sel.appendChild(ph);
+    list.forEach(function (item) {
+      var o = document.createElement('option');
+      o.value = value(item);
+      o.textContent = text(item);
+      sel.appendChild(o);
     });
-    selectEl.disabled = false;
+    sel.disabled = false;
+  }
+  function lock(sel, placeholder) {
+    fill(sel, [], placeholder, String, String);
+    sel.disabled = true;
+  }
+  function find(list, key, v) {
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i][key]) === String(v)) return list[i];
+    }
+    return null;
   }
 
-  facultyEl.addEventListener('change', () => {
-    fillOptions(departmentEl, departmentsByFaculty[facultyEl.value], 'Select department');
-    resetBelow('department');
+  fill(facultyEl, DATA, 'Select faculty',
+    function (f) { return f.id; }, function (f) { return f.name; });
+
+  facultyEl.addEventListener('change', function () {
+    fac = find(DATA, 'id', facultyEl.value);
+    dep = lev = yr = null;
+    fill(departmentEl, fac.departments, 'Select department',
+      function (d) { return d.id; }, function (d) { return d.name; });
+    lock(levelEl, 'Select department first');
+    lock(yearEl, 'Select level first');
+    lock(semesterEl, 'Select year first');
+    proceedBtn.disabled = true;
   });
 
-  departmentEl.addEventListener('change', () => {
-    fillOptions(levelEl, levels, 'Select level');
-    resetBelow('level');
+  departmentEl.addEventListener('change', function () {
+    dep = find(fac.departments, 'id', departmentEl.value);
+    lev = yr = null;
+    fill(levelEl, dep.levels, 'Select level',
+      function (l) { return l.level; }, function (l) { return l.level; });
+    lock(yearEl, 'Select level first');
+    lock(semesterEl, 'Select year first');
+    proceedBtn.disabled = true;
   });
 
-  levelEl.addEventListener('change', () => {
-    fillOptions(yearEl, years, 'Select academic year');
-    resetBelow('year');
+  levelEl.addEventListener('change', function () {
+    lev = find(dep.levels, 'level', levelEl.value);
+    yr = null;
+    fill(yearEl, lev.years, 'Select academic year',
+      function (y) { return y.year; }, function (y) { return yearLabel(y.year); });
+    lock(semesterEl, 'Select year first');
+    proceedBtn.disabled = true;
   });
 
-  yearEl.addEventListener('change', () => {
-    fillOptions(semesterEl, semesters, 'Select semester');
-    resetBelow('semester');
+  yearEl.addEventListener('change', function () {
+    yr = find(lev.years, 'year', yearEl.value);
+    fill(semesterEl, yr.semesters, 'Select semester',
+      function (s) { return s; }, semLabel);
+    proceedBtn.disabled = true;
   });
 
-  semesterEl.addEventListener('change', () => {
+  semesterEl.addEventListener('change', function () {
     proceedBtn.disabled = false;
   });
 
-  function resetBelow(fromField){
-    const order = ['department', 'level', 'year', 'semester'];
-    const startIndex = order.indexOf(fromField) + 1;
-    for(let i = startIndex; i < order.length; i++){
-      document.getElementById(order[i]).disabled = true;
-      document.getElementById(order[i]).innerHTML = '<option value="" disabled selected>Select previous field first</option>';
-    }
-    proceedBtn.disabled = true;
-  }
-
-  document.getElementById('filter-form').addEventListener('submit', (e) => {
+  document.getElementById('filter-form').addEventListener('submit', function (e) {
     e.preventDefault();
-    const queryParams = new URLSearchParams({
-      type: type,
-      faculty: facultyEl.value,
+    var q = new URLSearchParams({
+      type: TYPE,
       department: departmentEl.value,
       level: levelEl.value,
       year: yearEl.value,
       semester: semesterEl.value
     });
-    window.location.href = `/results?${queryParams.toString()}`;
+    window.location.href = '/results?' + q.toString();
   });
+
+  window.addEventListener('pageshow', function (e) {
+    if (e.persisted) window.location.reload();
+  });
+})();
 </script>
+<% } %>
 
 </body>
 </html>

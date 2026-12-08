@@ -1,3 +1,7 @@
+<%
+  var cfa = function (n) { return Number(n).toLocaleString('en-US') + ' CFA'; };
+  var buyable = papers.filter(function (p) { return p.price !== null; }).length;
+%>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -14,20 +18,41 @@
   <div class="results-page">
 
     <div class="results-header">
-      <div class="eyebrow" id="filter-summary">Loading...</div>
+      <div class="eyebrow"><%= typeLabel %> • <%= deptName %> • <%= level %> level • <%= yearLabel %> • <%= semLabel %></div>
       <h1 class="results-title">Matching courses</h1>
-      <button class="btn-text" id="select-toggle">Select multiple</button>
+      <% if (buyable > 0) { %><button class="btn-text" id="select-toggle">Select multiple</button><% } %>
     </div>
 
+    <% if (papers.length > 0) { %>
     <div id="results-list" class="results-list">
-      <!-- filled by JS -->
+      <% papers.forEach(function (p) { %>
+      <div class="result-item">
+        <% if (p.price !== null) { %>
+          <input type="checkbox" class="result-checkbox" data-id="<%= p.id %>" style="display:none;">
+        <% } %>
+        <div class="result-info">
+          <span class="result-code"><%= p.code %></span>
+          <span class="result-title"><%= p.title %></span>
+          <span class="result-meta"><%= yearLabel %> • <%= semLabel %></span>
+        </div>
+        <div class="result-right">
+          <% if (p.price !== null) { %>
+            <span class="result-price"><%= cfa(p.price) %></span>
+            <button class="btn btn-accent result-buy-btn" data-id="<%= p.id %>">Download</button>
+          <% } else { %>
+            <span class="result-price">Not available yet</span>
+          <% } %>
+        </div>
+      </div>
+      <% }); %>
     </div>
-
-    <div id="empty-state" class="empty-state" style="display:none;">
+    <% } else { %>
+    <div id="empty-state" class="empty-state" style="display:flex;">
       <h2>No results found</h2>
       <p class="sub">We don't have past questions for that exact combination yet. Try a different year or level.</p>
-      <a href="/filter" class="btn btn-primary">Change filters</a>
+      <a href="/filter?type=<%= type %>" class="btn btn-primary">Change filters</a>
     </div>
+    <% } %>
 
   </div>
 
@@ -40,7 +65,7 @@
     </div>
   </div>
 
-  <!-- Payment popup -->
+  <!-- Payment popup (simulated until real payment is connected) -->
   <div id="payment-overlay" class="payment-overlay" style="display:none;">
     <div class="payment-modal">
 
@@ -81,7 +106,7 @@
         <p class="sub payment-sub">Check your phone and approve the payment request.</p>
       </div>
 
-             <div id="payment-step-success" style="display:none;">
+      <div id="payment-step-success" style="display:none;">
         <div class="payment-success-icon">✓</div>
         <h2 class="payment-title">Payment confirmed</h2>
         <p class="sub payment-sub">Your download is ready.</p>
@@ -92,145 +117,95 @@
     </div>
   </div>
 
+<script type="application/json" id="papers-data"><%- JSON.stringify(papers).replace(/</g, '\\u003c') %></script>
+<script type="application/json" id="meta-data"><%- JSON.stringify({ department: deptName, type: type, yearLabel: yearLabel, semLabel: semLabel }).replace(/</g, '\\u003c') %></script>
 <script>
-  const params = new URLSearchParams(window.location.search);
-  const type = params.get('type') || 'ca';
-  const faculty = params.get('faculty') || '';
-  const department = params.get('department') || '';
-  const level = params.get('level') || '';
-  const year = params.get('year') || '';
-  const semester = params.get('semester') || '';
+(function () {
+  var PAPERS = JSON.parse(document.getElementById('papers-data').textContent);
+  var META = JSON.parse(document.getElementById('meta-data').textContent);
+  var byId = {};
+  PAPERS.forEach(function (p) { byId[p.id] = p; });
 
-  document.getElementById('filter-summary').textContent =
-    `${type === 'exam' ? 'Exam questions' : 'CA questions'} • ${department} • ${level} level • ${year} • ${semester}`;
+  function cfa(n) { return Number(n).toLocaleString('en-US') + ' CFA'; }
 
-  // ===== Placeholder data — replace with a real database query later =====
-  // In production this would be: fetch(`/api/documents?type=...&department=...`)
-  const PRICE_PER_ITEM = 100; // CFA
+  var selectToggleBtn = document.getElementById('select-toggle');
+  var selectBar = document.getElementById('select-bar');
+  var selectCountEl = document.getElementById('select-count');
+  var selectTotalEl = document.getElementById('select-total');
+  var buySelectedBtn = document.getElementById('buy-selected-btn');
 
-  const mockCourses = [
-    { code: 'CSC 301', title: 'Data Structures & Algorithms' },
-    { code: 'CSC 305', title: 'Operating Systems' },
-    { code: 'CSC 310', title: 'Database Management Systems' },
-    { code: 'CSC 315', title: 'Software Engineering' }
-  ];
-  // ==========================================================================
+  var selectMode = false;
+  var selected = new Set();
+  var pendingIds = [];
 
-  const resultsList = document.getElementById('results-list');
-  const emptyState = document.getElementById('empty-state');
-  const selectToggleBtn = document.getElementById('select-toggle');
-  const selectBar = document.getElementById('select-bar');
-  const selectCountEl = document.getElementById('select-count');
-  const selectTotalEl = document.getElementById('select-total');
-  const buySelectedBtn = document.getElementById('buy-selected-btn');
-
-  let selectMode = false;
-  let selectedItems = new Set();
-
-  function renderResults(courses){
-    if(courses.length === 0){
-      resultsList.style.display = 'none';
-      emptyState.style.display = 'flex';
-      selectToggleBtn.style.display = 'none';
-      return;
-    }
-
-    resultsList.innerHTML = '';
-    courses.forEach((course, index) => {
-      const item = document.createElement('div');
-      item.className = 'result-item';
-      item.innerHTML = `
-        <input type="checkbox" class="result-checkbox" data-index="${index}" data-price="${PRICE_PER_ITEM}" style="display:none;">
-        <div class="result-info">
-          <span class="result-code">${course.code}</span>
-          <span class="result-title">${course.title}</span>
-          <span class="result-meta">${year} • ${semester}</span>
-        </div>
-        <div class="result-right">
-          <span class="result-price">${PRICE_PER_ITEM} CFA</span>
-          <button class="btn btn-accent result-buy-btn" data-index="${index}">Download</button>
-        </div>
-      `;
-      resultsList.appendChild(item);
-    });
-
-    attachEvents();
+  function totalOf(ids) {
+    var t = 0;
+    ids.forEach(function (id) { if (byId[id] && byId[id].price !== null) t += byId[id].price; });
+    return t;
   }
 
-      let lastSingleItemIndex = null;
-
-  function attachEvents(){
-    document.querySelectorAll('.result-buy-btn').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        if(selectMode) return; // in select mode, use the floating bar instead
-        lastSingleItemIndex = Number(e.target.dataset.index);
-        openPaymentPopup([PRICE_PER_ITEM]);
-      });
-    });
-
-    document.querySelectorAll('.result-checkbox').forEach(box => {
-      box.addEventListener('change', (e) => {
-        const index = e.target.dataset.index;
-        const price = Number(e.target.dataset.price);
-        if(e.target.checked){
-          selectedItems.add(index);
-        } else {
-          selectedItems.delete(index);
-        }
-        updateSelectBar();
-      });
-    });
+  function updateSelectBar() {
+    selectCountEl.textContent = selected.size + ' selected';
+    selectTotalEl.textContent = cfa(totalOf(Array.from(selected)));
+    buySelectedBtn.disabled = selected.size === 0;
   }
 
-  function updateSelectBar(){
-    const count = selectedItems.size;
-    const total = count * PRICE_PER_ITEM;
-    selectCountEl.textContent = `${count} selected`;
-    selectTotalEl.textContent = `${total} CFA`;
-    buySelectedBtn.disabled = count === 0;
-  }
-
-  selectToggleBtn.addEventListener('click', () => {
-    selectMode = !selectMode;
-    selectedItems.clear();
-    updateSelectBar();
-
-    document.querySelectorAll('.result-checkbox').forEach(box => {
-      box.style.display = selectMode ? 'block' : 'none';
-      box.checked = false;
+  document.querySelectorAll('.result-buy-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (selectMode) return;
+      openPaymentPopup([Number(btn.dataset.id)]);
     });
-    document.querySelectorAll('.result-buy-btn').forEach(btn => {
-      btn.style.display = selectMode ? 'none' : 'block';
-    });
-
-    selectBar.style.display = selectMode ? 'flex' : 'none';
-    selectToggleBtn.textContent = selectMode ? 'Cancel' : 'Select multiple';
   });
 
-  buySelectedBtn.addEventListener('click', () => {
-    const prices = Array.from(selectedItems).map(() => PRICE_PER_ITEM);
-    openPaymentPopup(prices);
+  document.querySelectorAll('.result-checkbox').forEach(function (box) {
+    box.addEventListener('change', function () {
+      var id = Number(box.dataset.id);
+      if (box.checked) selected.add(id); else selected.delete(id);
+      updateSelectBar();
+    });
   });
 
- const paymentOverlay = document.getElementById('payment-overlay');
-  const paymentStepForm = document.getElementById('payment-step-form');
-  const paymentStepLoading = document.getElementById('payment-step-loading');
-  const paymentStepSuccess = document.getElementById('payment-step-success');
-  const paymentTotalAmount = document.getElementById('payment-total-amount');
-  const paymentBtnAmount = document.getElementById('payment-btn-amount');
-  const paymentItemCount = document.getElementById('payment-item-count');
-  const paymentPayBtn = document.getElementById('payment-pay-btn');
-  const paymentCloseBtn = document.getElementById('payment-close');
-  const paymentDownloadBtn = document.getElementById('payment-download-btn');
-  const momoNumberInput = document.getElementById('momo-number');
+  if (selectToggleBtn) {
+    selectToggleBtn.addEventListener('click', function () {
+      selectMode = !selectMode;
+      selected.clear();
+      updateSelectBar();
 
-  let currentTotal = 0;
+      document.querySelectorAll('.result-checkbox').forEach(function (box) {
+        box.style.display = selectMode ? 'block' : 'none';
+        box.checked = false;
+      });
+      document.querySelectorAll('.result-buy-btn').forEach(function (btn) {
+        btn.style.display = selectMode ? 'none' : 'block';
+      });
 
-  function openPaymentPopup(prices){
-    currentTotal = prices.reduce((sum, p) => sum + p, 0);
-    paymentTotalAmount.textContent = `${currentTotal} CFA`;
-    paymentBtnAmount.textContent = `${currentTotal} CFA`;
-    paymentItemCount.textContent = prices.length === 1 ? '1 document' : `${prices.length} documents`;
+      selectBar.style.display = selectMode ? 'flex' : 'none';
+      selectToggleBtn.textContent = selectMode ? 'Cancel' : 'Select multiple';
+    });
+  }
+
+  buySelectedBtn.addEventListener('click', function () {
+    openPaymentPopup(Array.from(selected));
+  });
+
+  var paymentOverlay = document.getElementById('payment-overlay');
+  var paymentStepForm = document.getElementById('payment-step-form');
+  var paymentStepLoading = document.getElementById('payment-step-loading');
+  var paymentStepSuccess = document.getElementById('payment-step-success');
+  var paymentTotalAmount = document.getElementById('payment-total-amount');
+  var paymentBtnAmount = document.getElementById('payment-btn-amount');
+  var paymentItemCount = document.getElementById('payment-item-count');
+  var paymentPayBtn = document.getElementById('payment-pay-btn');
+  var paymentCloseBtn = document.getElementById('payment-close');
+  var paymentDownloadBtn = document.getElementById('payment-download-btn');
+  var momoNumberInput = document.getElementById('momo-number');
+
+  function openPaymentPopup(ids) {
+    pendingIds = ids;
+    var total = totalOf(ids);
+    paymentTotalAmount.textContent = cfa(total);
+    paymentBtnAmount.textContent = cfa(total);
+    paymentItemCount.textContent = ids.length === 1 ? '1 document' : ids.length + ' documents';
 
     paymentStepForm.style.display = 'block';
     paymentStepLoading.style.display = 'none';
@@ -240,70 +215,60 @@
     paymentOverlay.style.display = 'flex';
   }
 
-  function closePaymentPopup(){
-    paymentOverlay.style.display = 'none';
-  }
+  function closePaymentPopup() { paymentOverlay.style.display = 'none'; }
 
   paymentCloseBtn.addEventListener('click', closePaymentPopup);
-  paymentOverlay.addEventListener('click', (e) => {
-    if(e.target === paymentOverlay) closePaymentPopup();
+  paymentOverlay.addEventListener('click', function (e) {
+    if (e.target === paymentOverlay) closePaymentPopup();
   });
 
-    paymentPayBtn.addEventListener('click', () => {
-    if(!momoNumberInput.value.trim()){
-      momoNumberInput.focus();
-      return;
-    }
+  paymentPayBtn.addEventListener('click', function () {
+    if (!momoNumberInput.value.trim()) { momoNumberInput.focus(); return; }
 
     paymentStepForm.style.display = 'none';
     paymentStepLoading.style.display = 'block';
 
-    setTimeout(() => {
+    setTimeout(function () {
       paymentStepLoading.style.display = 'none';
       paymentStepSuccess.style.display = 'block';
-      saveToLibrary();
+      saveToLibrary(pendingIds);
     }, 2500);
   });
 
-  function saveToLibrary(){
-    // TEMPORARY: using localStorage until real login + database exist.
-    // This only persists on this browser/device, not a real student account.
-    const existing = JSON.parse(localStorage.getItem('myLibrary') || '[]');
+  // TEMPORARY: localStorage until student accounts and server-side purchases exist.
+  function saveToLibrary(ids) {
+    var existing = [];
+    try { existing = JSON.parse(localStorage.getItem('myLibrary') || '[]'); } catch (e) { existing = []; }
 
-    let itemsToSave = [];
-
-    if(selectMode && selectedItems.size > 0){
-      itemsToSave = Array.from(selectedItems).map(index => mockCourses[index]);
-    } else if(lastSingleItemIndex !== null){
-      itemsToSave = [mockCourses[lastSingleItemIndex]];
-    }
-
-        itemsToSave.forEach(course => {
+    ids.forEach(function (id) {
+      var p = byId[id];
+      if (!p || p.price === null) return;
+      var dup = existing.some(function (i) {
+        return i.code === p.code && i.type === META.type &&
+               i.year === META.yearLabel && i.semester === META.semLabel;
+      });
+      if (dup) return;
       existing.push({
-        code: course.code,
-        title: course.title,
-        subject: department,
-        type: type,
-        year: year,
-        semester: semester,
-        price: PRICE_PER_ITEM,
+        code: p.code,
+        title: p.title,
+        subject: META.department,
+        type: META.type,
+        year: META.yearLabel,
+        semester: META.semLabel,
+        price: p.price,
         purchasedAt: new Date().toISOString()
       });
     });
 
-    localStorage.setItem('myLibrary', JSON.stringify(existing));
+    try { localStorage.setItem('myLibrary', JSON.stringify(existing)); } catch (e) { /* ignore */ }
   }
 
-  paymentDownloadBtn.addEventListener('click', () => {
+  paymentDownloadBtn.addEventListener('click', function () {
     alert('PDF download would start here.');
     closePaymentPopup();
   });
-
-  // Simulate "no results" if a specific combo is picked, otherwise show mock data
-  // Replace this whole block with a real database check later
-  renderResults(mockCourses);
+})();
 </script>
 
 </body>
 </html>
-

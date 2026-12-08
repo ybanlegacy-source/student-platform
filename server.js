@@ -14,6 +14,7 @@ app.set('views', path.join(__dirname, 'views'));
 // Serve CSS, JS, images from the "public" folder
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/admin', require('./routes/admin'));
+app.use(require('./routes/student'));
 
 // Routes
 app.get('/', (req, res) => {
@@ -25,13 +26,6 @@ app.get('/what-do-you-need', (req, res) => {
 });
 
 
-app.get('/filter', (req, res) => {
-  res.render('filter');
-});
-
-app.get('/results', (req, res) => {
-  res.render('results');
-});
 
 app.get('/library', (req, res) => {
   res.render('library');
