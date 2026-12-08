@@ -172,6 +172,7 @@ router.post('/logout', requireLogin, csrfCheck, (req, res) => {
 router.use('/pdf-check', requireLogin, requireRole('reviewer', 'manager'), require('./pdf-check'));
 router.use('/papers', requireLogin, requireRole('uploader', 'manager'), require('./papers'));
 router.use('/catalog', requireLogin, requireRole('uploader', 'manager'), require('./catalog'));
+router.use('/team', requireLogin, requireRole('manager'), require('./team'));
 router.use('/publish', requireLogin, requireRole('reviewer', 'manager'), require('./publish'));
 router.use('/pricing', requireLogin, requireRole('manager'), require('./pricing'));
 const soon = (key, title, roles) => [
@@ -183,7 +184,6 @@ const soon = (key, title, roles) => [
 
 
 
-router.get('/team',      ...soon('team',      'Team',      ['manager']));
 router.get('/sales',     ...soon('sales',     'Sales',     ['manager']));
 
 router.use(requireLogin, (req, res) => res.status(404).render('admin/404'));

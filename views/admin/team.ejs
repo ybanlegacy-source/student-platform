@@ -1,0 +1,79 @@
+<%- include('partials/header', { title: 'Team', active: 'team' }) %>
+<div class="pagehead">
+  <div class="eyebrow">Manager</div>
+  <h1>Team</h1>
+  <div class="sub">Create accounts and manage who can do what.</div>
+</div>
+
+<% if (error) { %><p class="flash error" role="alert"><%= error %></p><% } %>
+<% if (saved) { %><p class="flash ok"><%= saved %></p><% } %>
+
+<section class="card">
+  <h2>Add a team member</h2>
+  <form method="post" action="/admin/team/add" class="add-form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <label>Full name <input name="name" maxlength="100" required value="<%= form.name || '' %>"></label>
+    <label>Email or phone <input name="identifier" maxlength="200" required value="<%= form.identifier || '' %>"></label>
+    <label>Role
+      <select name="role">
+        <% roles.forEach(function (r) { %>
+          <option value="<%= r %>" <%= (form.role || 'uploader') === r ? 'selected' : '' %>><%= r.charAt(0).toUpperCase() + r.slice(1) %></option>
+        <% }); %>
+      </select>
+    </label>
+    <button type="submit" class="btn">Create account</button>
+  </form>
+  <p class="hint"><strong>Uploader:</strong> uploads papers and manages the Catalog. <strong>Reviewer:</strong> checks PDFs and publishes. <strong>Manager:</strong> everything, plus pricing and team. A temporary password is shown once; they must choose their own at first login.</p>
+</section>
+
+<section class="card">
+  <h2>Team (<%= members.length %>)</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Name</th><th>Login</th><th>Role</th><th>Status</th><th>Last login (UTC)</th><th>Actions</th></tr></thead>
+    <tbody>
+    <% members.forEach(function (m) { %>
+      <tr>
+        <td><strong><%= m.name %></strong></td>
+        <td><%= m.email || m.phone %></td>
+        <td style="text-transform:capitalize"><%= m.role %></td>
+        <td>
+          <% if (m.active) { %><span class="tag ok">Active</span><% } else { %><span class="tag gray">Deactivated</span><% } %>
+          <% if (m.active && m.must_change_password) { %><span class="tag warn">Temp password</span><% } %>
+        </td>
+        <td><%= m.last_login || 'Never' %></td>
+        <td>
+          <% if (m.id === staff.id) { %>
+            <span class="hint">You</span>
+          <% } else { %>
+          <div class="actions-cell">
+            <% if (m.active) { %>
+            <form method="post" action="/admin/team/<%= m.id %>/role" class="priceform">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <select name="role">
+                <% roles.forEach(function (r) { %><option value="<%= r %>" <%= m.role === r ? 'selected' : '' %>><%= r.charAt(0).toUpperCase() + r.slice(1) %></option><% }); %>
+              </select>
+              <button type="submit">Save</button>
+            </form>
+            <form method="post" action="/admin/team/<%= m.id %>/reset" onsubmit="return confirm('Reset this password? They will be signed out.')">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button type="submit" class="link-btn">Reset password</button>
+            </form>
+            <form method="post" action="/admin/team/<%= m.id %>/deactivate" onsubmit="return confirm('Deactivate this account? They will be signed out.')">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button type="submit" class="link-btn" style="color:#a62828">Deactivate</button>
+            </form>
+            <% } else { %>
+            <form method="post" action="/admin/team/<%= m.id %>/reactivate">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button type="submit" class="link-btn">Re-activate</button>
+            </form>
+            <% } %>
+          </div>
+          <% } %>
+        </td>
+      </tr>
+    <% }); %>
+    </tbody>
+  </table></div>
+</section>
+<%- include('partials/footer') %>
