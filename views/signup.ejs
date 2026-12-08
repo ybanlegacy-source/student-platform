@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sign up — Student Past Questions Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div class="page-center">
+    <div class="eyebrow">Student account</div>
+    <h1>Create your account</h1>
+    <p class="sub">Sign up once, then buy and download your past questions from any device.</p>
+
+    <% if (error) { %><p class="form-msg error" role="alert"><%= error %></p><% } %>
+
+    <form class="filter-form auth-form" method="post" action="/signup">
+      <input type="hidden" name="_csrf" value="<%= formToken %>">
+      <input type="hidden" name="next" value="<%= nextUrl %>">
+      <div class="filter-group">
+        <label for="name">Full name</label>
+        <input id="name" name="name" type="text" maxlength="100" autocomplete="name" required value="<%= values.name || '' %>">
+      </div>
+      <div class="filter-group">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" maxlength="200" autocomplete="email" value="<%= values.email || '' %>">
+        <span class="field-hint">Recommended. It's how you reset a forgotten password.</span>
+      </div>
+      <div class="filter-group">
+        <label for="phone">Phone (optional if you gave an email)</label>
+        <input id="phone" name="phone" type="tel" maxlength="40" autocomplete="tel" placeholder="e.g. 677123456" value="<%= values.phone || '' %>">
+      </div>
+      <div class="filter-group">
+        <label for="password">Password (at least 7 characters)</label>
+        <input id="password" name="password" type="password" maxlength="200" autocomplete="new-password" required>
+      </div>
+      <div class="filter-group">
+        <label for="confirm">Repeat password</label>
+        <input id="confirm" name="confirm" type="password" maxlength="200" autocomplete="new-password" required>
+      </div>
+      <button type="submit" class="btn btn-primary">Create account</button>
+    </form>
+
+    <p class="auth-alt">Already have an account? <a href="/login?next=<%= encodeURIComponent(nextUrl) %>">Log in</a></p>
+  </div>
+</body>
+</html>

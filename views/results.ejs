@@ -123,6 +123,7 @@
 (function () {
   var PAPERS = JSON.parse(document.getElementById('papers-data').textContent);
   var META = JSON.parse(document.getElementById('meta-data').textContent);
+  var LOGGED_IN = <%- JSON.stringify(!!(typeof student !== 'undefined' && student)) %>;
   var byId = {};
   PAPERS.forEach(function (p) { byId[p.id] = p; });
 
@@ -200,7 +201,11 @@
   var paymentDownloadBtn = document.getElementById('payment-download-btn');
   var momoNumberInput = document.getElementById('momo-number');
 
-  function openPaymentPopup(ids) {
+    function openPaymentPopup(ids) {
+    if (!LOGGED_IN) {
+      window.location.href = '/signup?next=' + encodeURIComponent(window.location.pathname + window.location.search);
+      return;
+    }
     pendingIds = ids;
     var total = totalOf(ids);
     paymentTotalAmount.textContent = cfa(total);

@@ -2,6 +2,7 @@ const express = require('express');
 const path = require('path');
 const PDFDocument = require('pdfkit');
 const { db } = require('./db');
+const { loadStudent, requireStudent } = require('./lib/student-auth');
 
 const app = express();
 app.disable('x-powered-by');
@@ -13,8 +14,10 @@ app.set('views', path.join(__dirname, 'views'));
 
 // Serve CSS, JS, images from the "public" folder
 app.use(express.static(path.join(__dirname, 'public')));
+app.use(loadStudent);
 app.use('/admin', require('./routes/admin'));
 app.use(require('./routes/student'));
+app.use(require('./routes/account'));
 
 // Routes
 app.get('/', (req, res) => {
@@ -27,7 +30,7 @@ app.get('/what-do-you-need', (req, res) => {
 
 
 
-app.get('/library', (req, res) => {
+app.get('/library', requireStudent, (req, res) => {
   res.render('library');
 });
 

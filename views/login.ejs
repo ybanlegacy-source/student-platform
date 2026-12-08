@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Log in — Student Past Questions Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div class="page-center">
+    <div class="eyebrow">Student account</div>
+    <h1>Log in</h1>
+    <p class="sub">Welcome back. Log in to buy and download your past questions.</p>
+
+    <% if (error) { %><p class="form-msg error" role="alert"><%= error %></p><% } %>
+    <% if (info) { %><p class="form-msg ok"><%= info %></p><% } %>
+
+    <form class="filter-form auth-form" method="post" action="/login">
+      <input type="hidden" name="_csrf" value="<%= formToken %>">
+      <input type="hidden" name="next" value="<%= nextUrl %>">
+      <div class="filter-group">
+        <label for="identifier">Email or phone</label>
+        <input id="identifier" name="identifier" type="text" maxlength="200" autocomplete="username" required value="<%= values.identifier || '' %>">
+      </div>
+      <div class="filter-group">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" maxlength="200" autocomplete="current-password" required>
+      </div>
+      <button type="submit" class="btn btn-primary">Log in</button>
+    </form>
+
+    <p class="auth-alt"><a href="/forgot-password">Forgot your password?</a></p>
+    <p class="auth-alt">New here? <a href="/signup?next=<%= encodeURIComponent(nextUrl) %>">Create an account</a></p>
+  </div>
+</body>
+</html>

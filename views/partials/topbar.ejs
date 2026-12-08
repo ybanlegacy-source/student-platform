@@ -14,10 +14,11 @@
       <span class="notif-dot"></span>
     </button>
 
+    <% if (typeof student !== 'undefined' && student) { %>
     <div class="profile-menu">
       <button class="profile-trigger" id="profile-trigger">
-        <span class="profile-avatar">S</span>
-        <span class="profile-name">Student</span>
+        <span class="profile-avatar"><%= student.name.trim().charAt(0).toUpperCase() %></span>
+        <span class="profile-name"><%= student.name.trim().split(' ')[0] %></span>
         <svg class="profile-chevron" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
       </button>
 
@@ -26,9 +27,18 @@
         <a href="#" class="dropdown-item">Payment History</a>
         <a href="#" class="dropdown-item">Settings</a>
         <div class="dropdown-divider"></div>
-        <a href="#" class="dropdown-item dropdown-danger">Log Out</a>
+        <form method="post" action="/logout">
+          <input type="hidden" name="_csrf" value="<%= studentCsrf %>">
+          <button type="submit" class="dropdown-item dropdown-danger">Log Out</button>
+        </form>
       </div>
     </div>
+    <% } else { %>
+    <div class="topbar-auth">
+      <a href="/login" class="btn-text">Log in</a>
+      <a href="/signup" class="btn btn-primary">Sign up</a>
+    </div>
+    <% } %>
 
   </div>
 
@@ -39,18 +49,18 @@
     const trigger = document.getElementById('profile-trigger');
     const dropdown = document.getElementById('profile-dropdown');
 
-    trigger.addEventListener('click', (e) => {
-      e.stopPropagation();
-      dropdown.classList.toggle('open');
-    });
-
-    document.addEventListener('click', () => {
-      dropdown.classList.remove('open');
-    });
+    if (trigger && dropdown) {
+      trigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        dropdown.classList.toggle('open');
+      });
+      document.addEventListener('click', () => {
+        dropdown.classList.remove('open');
+      });
+    }
 
     document.getElementById('notif-btn').addEventListener('click', () => {
       alert('Notifications coming soon.');
     });
   })();
 </script>
-

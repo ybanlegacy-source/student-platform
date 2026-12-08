@@ -7,5 +7,7 @@ module.exports = {
   YEAR_MIN: 2000,
   SOURCES: ['Registry archive', 'Lecturer', 'Student donation'],
   PRICE_MIN: 350,   // CFA per paper
-  PRICE_MAX: 2000
+  PRICE_MAX: 2000,
+  STUDENT_SESSION_DAYS: 30,
+  RESET_MINUTES: 30
 };

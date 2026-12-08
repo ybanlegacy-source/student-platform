@@ -13,6 +13,16 @@
     <h1>This is the real homepage</h1>
     <p class="sub">We'll build this page separately from the "what do you need" screen. For now, jump straight to the working flow below.</p>
     <a class="btn btn-primary" href="/what-do-you-need">Go to "What do you need?" page</a>
+
+    <div class="home-auth">
+      <% if (typeof student !== 'undefined' && student) { %>
+        <span class="sub" style="margin:0">Hi, <%= student.name.trim().split(' ')[0] %></span>
+        <a class="btn-text" href="/library">My Library</a>
+      <% } else { %>
+        <a class="btn-text" href="/login">Log in</a>
+        <a class="btn-text" href="/signup">Sign up</a>
+      <% } %>
+    </div>
   </div>
 
 </body>
