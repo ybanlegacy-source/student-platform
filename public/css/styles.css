@@ -1092,3 +1092,8 @@ button.dropdown-item:hover{background:#FAFAF8}
 .topbar-auth{display:flex;gap:14px;align-items:center}
 .topbar-auth .btn{padding:8px 16px;font-size:13px}
 .home-auth{display:flex;gap:18px;margin-top:22px;align-items:center}
+
+
+.unavailable-badge{font-size:12px;font-weight:600;color:#805a18;background:#FFF3DC;padding:4px 10px;border-radius:99px;white-space:nowrap}
+.test-tag{font-size:11px;font-weight:700;background:#FFF3DC;color:#805a18;padding:2px 8px;border-radius:99px;margin-left:8px}
+a.btn{text-decoration:none}

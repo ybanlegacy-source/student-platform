@@ -230,7 +230,41 @@ CREATE TABLE IF NOT EXISTS password_resets (
 );
 `);
 
-db.pragma('user_version = 4');
+db.exec(`
+CREATE TABLE IF NOT EXISTS orders (
+  id INTEGER PRIMARY KEY,
+  student_id INTEGER NOT NULL REFERENCES students(id),
+  total INTEGER NOT NULL CHECK (total > 0),
+  provider TEXT NOT NULL CHECK (provider IN ('mtn','orange')),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','paid','failed')),
+  payment_ref TEXT,
+  simulated INTEGER NOT NULL DEFAULT 0 CHECK (simulated IN (0,1)),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  paid_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_orders_student ON orders(student_id);
+
+CREATE TABLE IF NOT EXISTS order_items (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders(id),
+  paper_id INTEGER NOT NULL REFERENCES papers(id),
+  price INTEGER NOT NULL CHECK (price > 0),
+  UNIQUE (order_id, paper_id)
+);
+
+CREATE TABLE IF NOT EXISTS purchases (
+  id INTEGER PRIMARY KEY,
+  student_id INTEGER NOT NULL REFERENCES students(id),
+  paper_id INTEGER NOT NULL REFERENCES papers(id),
+  order_id INTEGER NOT NULL REFERENCES orders(id),
+  price INTEGER NOT NULL CHECK (price > 0),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (student_id, paper_id)
+);
+CREATE INDEX IF NOT EXISTS idx_purchases_student ON purchases(student_id);
+`);
+
+db.pragma('user_version = 5');
 
 function logAudit(staffId, action, detail, ip) {
   db.prepare('INSERT INTO audit_log (staff_id, action, detail, ip) VALUES (?, ?, ?, ?)')

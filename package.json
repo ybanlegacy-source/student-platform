@@ -4,7 +4,7 @@
   "description": "Platform for past CA and exam questions",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+        "start": "node --env-file-if-exists=.env server.js"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",

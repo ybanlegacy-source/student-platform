@@ -1,6 +1,6 @@
 <%
   var cfa = function (n) { return Number(n).toLocaleString('en-US') + ' CFA'; };
-  var buyable = papers.filter(function (p) { return p.price !== null; }).length;
+  var buyable = papers.filter(function (p) { return p.price !== null && !p.owned; }).length;
 %>
 <!DOCTYPE html>
 <html lang="en">
@@ -27,7 +27,7 @@
     <div id="results-list" class="results-list">
       <% papers.forEach(function (p) { %>
       <div class="result-item">
-        <% if (p.price !== null) { %>
+        <% if (p.price !== null && !p.owned) { %>
           <input type="checkbox" class="result-checkbox" data-id="<%= p.id %>" style="display:none;">
         <% } %>
         <div class="result-info">
@@ -36,7 +36,10 @@
           <span class="result-meta"><%= yearLabel %> • <%= semLabel %></span>
         </div>
         <div class="result-right">
-          <% if (p.price !== null) { %>
+          <% if (p.owned) { %>
+            <span class="access-badge">✓ In your Library</span>
+            <a href="/library" class="btn btn-primary">Open</a>
+          <% } else if (p.price !== null) { %>
             <span class="result-price"><%= cfa(p.price) %></span>
             <button class="btn btn-accent result-buy-btn" data-id="<%= p.id %>">Download</button>
           <% } else { %>
@@ -65,7 +68,7 @@
     </div>
   </div>
 
-  <!-- Payment popup (simulated until real payment is connected) -->
+  <!-- Payment popup -->
   <div id="payment-overlay" class="payment-overlay" style="display:none;">
     <div class="payment-modal">
 
@@ -80,6 +83,8 @@
           <span>Total due</span>
           <span id="payment-total-amount">0 CFA</span>
         </div>
+
+        <p id="payment-error" class="form-msg error" role="alert" style="display:none;"></p>
 
         <div class="filter-group">
           <label for="momo-number">Mobile money number</label>
@@ -97,7 +102,11 @@
         <button class="btn btn-accent payment-pay-btn" id="payment-pay-btn">
           Pay <span id="payment-btn-amount">0 CFA</span>
         </button>
-        <p class="payment-note">You'll get a prompt on your phone to confirm this exact amount.</p>
+        <% if (simulated) { %>
+          <p class="payment-note" style="color:#805a18;">Test mode: no real money is taken.</p>
+        <% } else { %>
+          <p class="payment-note">You'll get a prompt on your phone to confirm this exact amount.</p>
+        <% } %>
       </div>
 
       <div id="payment-step-loading" style="display:none;">
@@ -109,8 +118,8 @@
       <div id="payment-step-success" style="display:none;">
         <div class="payment-success-icon">✓</div>
         <h2 class="payment-title">Payment confirmed</h2>
-        <p class="sub payment-sub">Your download is ready.</p>
-        <button class="btn btn-success payment-pay-btn" id="payment-download-btn">Download PDF</button>
+        <p class="sub payment-sub" id="payment-success-text">Your paper is in your Library.</p>
+        <a class="btn btn-success payment-pay-btn" id="payment-download-btn" href="#" style="display:none;">Download PDF</a>
         <a href="/library" class="btn btn-primary payment-pay-btn" id="go-to-library-btn">Go to My Library</a>
       </div>
 
@@ -118,12 +127,11 @@
   </div>
 
 <script type="application/json" id="papers-data"><%- JSON.stringify(papers).replace(/</g, '\\u003c') %></script>
-<script type="application/json" id="meta-data"><%- JSON.stringify({ department: deptName, type: type, yearLabel: yearLabel, semLabel: semLabel }).replace(/</g, '\\u003c') %></script>
 <script>
 (function () {
   var PAPERS = JSON.parse(document.getElementById('papers-data').textContent);
-  var META = JSON.parse(document.getElementById('meta-data').textContent);
   var LOGGED_IN = <%- JSON.stringify(!!(typeof student !== 'undefined' && student)) %>;
+  var CSRF = <%- JSON.stringify(typeof studentCsrf !== 'undefined' ? studentCsrf : '') %>;
   var byId = {};
   PAPERS.forEach(function (p) { byId[p.id] = p; });
 
@@ -138,10 +146,14 @@
   var selectMode = false;
   var selected = new Set();
   var pendingIds = [];
+  var paid = false;
 
   function totalOf(ids) {
     var t = 0;
-    ids.forEach(function (id) { if (byId[id] && byId[id].price !== null) t += byId[id].price; });
+    ids.forEach(function (id) {
+      var p = byId[id];
+      if (p && p.price !== null && !p.owned) t += p.price;
+    });
     return t;
   }
 
@@ -199,78 +211,104 @@
   var paymentPayBtn = document.getElementById('payment-pay-btn');
   var paymentCloseBtn = document.getElementById('payment-close');
   var paymentDownloadBtn = document.getElementById('payment-download-btn');
+  var paymentErrorEl = document.getElementById('payment-error');
   var momoNumberInput = document.getElementById('momo-number');
+  var providerEl = document.getElementById('momo-provider');
 
-    function openPaymentPopup(ids) {
+  function showError(msg) {
+    paymentErrorEl.textContent = msg || '';
+    paymentErrorEl.style.display = msg ? 'block' : 'none';
+  }
+
+  function refreshAmounts() {
+    var total = totalOf(pendingIds);
+    paymentTotalAmount.textContent = cfa(total);
+    paymentBtnAmount.textContent = cfa(total);
+  }
+
+  function backToForm(msg) {
+    paymentStepLoading.style.display = 'none';
+    paymentStepSuccess.style.display = 'none';
+    paymentStepForm.style.display = 'block';
+    refreshAmounts();
+    showError(msg);
+  }
+
+  function openPaymentPopup(ids) {
     if (!LOGGED_IN) {
       window.location.href = '/signup?next=' + encodeURIComponent(window.location.pathname + window.location.search);
       return;
     }
     pendingIds = ids;
-    var total = totalOf(ids);
-    paymentTotalAmount.textContent = cfa(total);
-    paymentBtnAmount.textContent = cfa(total);
     paymentItemCount.textContent = ids.length === 1 ? '1 document' : ids.length + ' documents';
-
-    paymentStepForm.style.display = 'block';
-    paymentStepLoading.style.display = 'none';
-    paymentStepSuccess.style.display = 'none';
     momoNumberInput.value = '';
-
+    backToForm('');
     paymentOverlay.style.display = 'flex';
   }
 
-  function closePaymentPopup() { paymentOverlay.style.display = 'none'; }
+  function closePaymentPopup() {
+    paymentOverlay.style.display = 'none';
+    if (paid) window.location.reload();
+  }
 
   paymentCloseBtn.addEventListener('click', closePaymentPopup);
   paymentOverlay.addEventListener('click', function (e) {
     if (e.target === paymentOverlay) closePaymentPopup();
   });
 
+  function onPaid(d) {
+    paymentStepLoading.style.display = 'none';
+    paymentStepSuccess.style.display = 'block';
+    if (d.single_id) {
+      paymentDownloadBtn.href = '/download/' + d.single_id;
+      paymentDownloadBtn.style.display = 'block';
+      document.getElementById('payment-success-text').textContent = 'Your paper is ready to download.';
+    } else {
+      paymentDownloadBtn.style.display = 'none';
+      document.getElementById('payment-success-text').textContent = 'Your papers are in your Library.';
+    }
+  }
+
   paymentPayBtn.addEventListener('click', function () {
     if (!momoNumberInput.value.trim()) { momoNumberInput.focus(); return; }
 
+    showError('');
     paymentStepForm.style.display = 'none';
     paymentStepLoading.style.display = 'block';
 
-    setTimeout(function () {
-      paymentStepLoading.style.display = 'none';
-      paymentStepSuccess.style.display = 'block';
-      saveToLibrary(pendingIds);
-    }, 2500);
-  });
-
-  // TEMPORARY: localStorage until student accounts and server-side purchases exist.
-  function saveToLibrary(ids) {
-    var existing = [];
-    try { existing = JSON.parse(localStorage.getItem('myLibrary') || '[]'); } catch (e) { existing = []; }
-
-    ids.forEach(function (id) {
-      var p = byId[id];
-      if (!p || p.price === null) return;
-      var dup = existing.some(function (i) {
-        return i.code === p.code && i.type === META.type &&
-               i.year === META.yearLabel && i.semester === META.semLabel;
+    fetch('/checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF },
+      body: JSON.stringify({
+        paper_ids: pendingIds,
+        provider: providerEl.value,
+        expected_total: totalOf(pendingIds)
+      })
+    })
+    .then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        return { status: r.status, d: d };
       });
-      if (dup) return;
-      existing.push({
-        code: p.code,
-        title: p.title,
-        subject: META.department,
-        type: META.type,
-        year: META.yearLabel,
-        semester: META.semLabel,
-        price: p.price,
-        purchasedAt: new Date().toISOString()
-      });
+    })
+    .then(function (res) {
+      var d = res.d;
+      if (res.status === 200 && d.ok) { paid = true; onPaid(d); return; }
+      if (res.status === 401) {
+        window.location.href = '/login?next=' + encodeURIComponent(window.location.pathname + window.location.search);
+        return;
+      }
+      if (res.status === 409 && d.error === 'price_changed') {
+        PAPERS.forEach(function (p) {
+          if (d.prices && d.prices[p.id] !== undefined) p.price = d.prices[p.id];
+        });
+        backToForm('The price changed. The new total is ' + cfa(d.total) + '. Press Pay to confirm it.');
+        return;
+      }
+      backToForm(d.error || 'Something went wrong. Please try again.');
+    })
+    .catch(function () {
+      backToForm('Network problem. Check your connection and try again.');
     });
-
-    try { localStorage.setItem('myLibrary', JSON.stringify(existing)); } catch (e) { /* ignore */ }
-  }
-
-  paymentDownloadBtn.addEventListener('click', function () {
-    alert('PDF download would start here.');
-    closePaymentPopup();
   });
 })();
 </script>

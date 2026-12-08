@@ -78,6 +78,10 @@ router.get('/results', (req, res) => {
 
   const price = effectivePrices().get(dept.id) ?? null;
 
+  const owned = new Set(req.student
+    ? db.prepare('SELECT paper_id FROM purchases WHERE student_id = ?').all(req.student.id).map((r) => r.paper_id)
+    : []);
+
   const papers = db.prepare(
     `SELECT p.id, c.code, c.title
      FROM papers p
@@ -86,11 +90,13 @@ router.get('/results', (req, res) => {
      JOIN faculties f ON f.id = d.faculty_id
      WHERE ${LIVE} AND d.id = ? AND c.level = ? AND p.type = ? AND p.year = ? AND p.semester = ?
      ORDER BY c.code`
-  ).all(dept.id, level, type, year, semester).map((p) => ({ ...p, price }));
+  ).all(dept.id, level, type, year, semester)
+    .map((p) => ({ ...p, price, owned: owned.has(p.id) }));
 
   res.render('results', {
     type, typeLabel: type === 'exam' ? 'Exam questions' : 'CA questions',
-    deptName: dept.name, level, yearLabel: yearLabel(year), semLabel: semLabel(semester), papers
+    deptName: dept.name, level, yearLabel: yearLabel(year), semLabel: semLabel(semester), papers,
+    simulated: process.env.PAYMENTS_SIMULATED === 'true'
   });
 });
 

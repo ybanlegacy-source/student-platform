@@ -1,0 +1,67 @@
+<%
+  var cfa = function (n) { return Number(n).toLocaleString('en-US') + ' CFA'; };
+  var statusLabel = { paid: 'Paid', pending: 'Pending', failed: 'Failed' };
+%>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Payment History — Student Past Questions Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+
+<div class="app-layout">
+
+  <%- include('partials/sidebar', { active: 'payments' }) %>
+
+  <main class="app-main">
+
+    <%- include('partials/topbar', { showSearch: false }) %>
+
+    <div class="results-page">
+
+      <div class="results-header">
+        <div class="eyebrow">Account</div>
+        <h1 class="results-title">Payment history</h1>
+      </div>
+
+      <% if (orders.length === 0) { %>
+        <div class="empty-state" style="display:flex;">
+          <h2>No payments yet</h2>
+          <p class="sub">Your purchases will be listed here.</p>
+          <a href="/what-do-you-need" class="btn btn-primary">Browse past questions</a>
+        </div>
+      <% } else { %>
+      <div class="results-list" style="display:flex;">
+        <% orders.forEach(function (o) { %>
+        <div class="result-item">
+          <div class="result-info">
+            <span class="result-code">Order #<%= o.id %><% if (o.simulated) { %><span class="test-tag">TEST</span><% } %></span>
+            <% o.items.forEach(function (i) { %>
+              <span class="result-title"><%= i.code %> · <%= i.title %></span>
+              <span class="result-meta"><%= i.type === 'exam' ? 'Exam' : 'CA' %> • <%= i.year %>/<%= i.year + 1 %> • <%= cfa(i.price) %></span>
+            <% }); %>
+            <span class="result-meta"><%= o.created_at %> UTC • <%= o.provider === 'mtn' ? 'MTN Mobile Money' : 'Orange Money' %> • Ref <%= o.payment_ref || '—' %></span>
+          </div>
+          <div class="result-right">
+            <span class="result-price"><%= cfa(o.total) %></span>
+            <span class="access-badge"><%= statusLabel[o.status] || o.status %></span>
+          </div>
+        </div>
+        <% }); %>
+      </div>
+      <% } %>
+
+    </div>
+
+  </main>
+
+</div>
+
+</body>
+</html>
