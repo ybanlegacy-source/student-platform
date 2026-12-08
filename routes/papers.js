@@ -3,6 +3,7 @@ const multer = require('multer');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { checkPdf } = require('../lib/stamp');
 const { db, logAudit, logPaperEvent, PRIVATE_DIR } = require('../db');
 const { LEVELS, SEMESTERS, PDF_MAX_MB, YEAR_MIN, SOURCES } = require('../config');
 const { csrfCheck } = require('../lib/auth');
@@ -70,6 +71,15 @@ function receive(req, res, next) {
     }
     next();
   });
+}
+
+async function pdfCheck(req, res, next) {
+  req.pdfProblem = null;
+  if (req.file && !req.uploadError) {
+    try { req.pdfProblem = await checkPdf(req.file.buffer); }
+    catch (e) { req.pdfProblem = 'That PDF could not be read.'; }
+  }
+  next();
 }
 
 function readFields(b) {
@@ -153,7 +163,7 @@ function renderPapers(req, res, o = {}) {
 router.get('/', (req, res) => renderPapers(req, res));
 
 /* ---------- upload ---------- */
-router.post('/upload', receive, csrfCheck, (req, res) => {
+router.post('/upload', receive, csrfCheck, pdfCheck, (req, res) => {
   const b = req.body || {};
   const form = {
     faculty_id: String(b.faculty_id || ''), department_id: String(b.department_id || ''),
@@ -173,7 +183,7 @@ router.post('/upload', receive, csrfCheck, (req, res) => {
   const { type, year, semester, source, note } = r.f;
 
   if (!req.file) return fail('Choose the PDF file.');
-  if (!isPdf(req.file.buffer)) return fail('That file is not a valid PDF.');
+  if (req.pdfProblem) return fail(req.pdfProblem);
 
   let course = null;
   let newCourse = null;
@@ -269,7 +279,7 @@ router.get('/:id/pdf', (req, res) => {
   });
 });
 
-router.post('/:id/replace-pdf', receive, csrfCheck, (req, res) => {
+router.post('/:id/replace-pdf', receive, csrfCheck, pdfCheck, (req, res) => {
   const paper = getPaper(req, toId(req.params.id));
   if (!paper) return res.status(404).render('admin/404');
   const fail = (m) => showPaper(req, res, paper, { error: m, status: 400 });
@@ -279,7 +289,7 @@ router.post('/:id/replace-pdf', receive, csrfCheck, (req, res) => {
     return fail('This paper is past PDF check. Ask a Reviewer to send it back before replacing the file.');
   }
   if (!req.file) return fail('Choose the new PDF file.');
-  if (!isPdf(req.file.buffer)) return fail('That file is not a valid PDF.');
+  if (req.pdfProblem) return fail(req.pdfProblem);
 
   const stored = savePdf(req.file.buffer);   // the old file stays on disk for now
   db.prepare("UPDATE papers SET pdf_path = ?, updated_at = datetime('now') WHERE id = ?").run(stored, paper.id);

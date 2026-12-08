@@ -1,6 +1,9 @@
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
 const { db, logAudit, PRIVATE_DIR } = require('../db');
 const { requireStudent } = require('../lib/student-auth');
+const { stampPdf } = require('../lib/stamp');
 
 const router = express.Router();
 
@@ -25,10 +28,10 @@ router.get('/library', requireStudent, (req, res) => {
   res.render('library', { items });
 });
 
-router.get('/download/:id', requireStudent, (req, res) => {
+router.get('/download/:id', requireStudent, async (req, res) => {
   const id = parseInt(req.params.id, 10);
   const row = id > 0 ? db.prepare(
-    `SELECT p.pdf_path, p.type, p.year, p.status, p.archived, c.code
+    `SELECT pu.order_id, p.pdf_path, p.type, p.year, p.status, p.archived, c.code
      FROM purchases pu
      JOIN papers p ON p.id = pu.paper_id
      JOIN courses c ON c.id = p.course_id
@@ -41,17 +44,31 @@ router.get('/download/:id', requireStudent, (req, res) => {
   }
   if (!/^[a-f0-9]{32}\.pdf$/.test(String(row.pdf_path))) return res.status(404).send('Not found.');
 
-  const name = `${row.code}-${row.type}-${row.year}-${row.year + 1}`.replace(/[^A-Za-z0-9-]+/g, '_');
-  res.set({
-    'Content-Type': 'application/pdf',
-    'Content-Disposition': `attachment; filename="${name}.pdf"`,
-    'X-Content-Type-Options': 'nosniff',
-    'Cache-Control': 'private, no-store'
-  });
-  res.sendFile(row.pdf_path, { root: PRIVATE_DIR }, (err) => {
-    if (err && !res.headersSent) res.status(404).send('File missing.');
-  });
-  logAudit(null, 'student_download', `student ${req.student.id} paper ${id}`, req.ip || '');
+  try {
+    const original = await fs.promises.readFile(path.join(PRIVATE_DIR, row.pdf_path));
+    // If stamping fails we refuse the download. We never fall back to the plain file.
+    const out = await stampPdf(original, {
+      studentId: req.student.id,
+      name: req.student.name,
+      orderId: row.order_id,
+      paperId: id,
+      date: new Date().toISOString().slice(0, 10)
+    });
+
+    const name = `${row.code}-${row.type}-${row.year}-${row.year + 1}`.replace(/[^A-Za-z0-9-]+/g, '_');
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${name}.pdf"`,
+      'Content-Length': out.length,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store'
+    });
+    res.send(out);
+    logAudit(null, 'student_download', `student ${req.student.id} paper ${id} order ${row.order_id}`, req.ip || '');
+  } catch (e) {
+    console.error(`Download failed for paper ${id}:`, e.message);
+    res.status(500).send('We could not prepare your download. Please try again, or contact us if it keeps happening.');
+  }
 });
 
 router.get('/payments', requireStudent, (req, res) => {
