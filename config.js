@@ -9,5 +9,6 @@ module.exports = {
   PRICE_MIN: 350,   // CFA per paper
   PRICE_MAX: 2000,
   STUDENT_SESSION_DAYS: 30,
-  RESET_MINUTES: 30
+  RESET_MINUTES: 30,
+  FIGURE_MAX_MB: 2
 };

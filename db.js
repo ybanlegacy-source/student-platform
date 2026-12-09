@@ -313,7 +313,102 @@ BEGIN
 END;
 `);
 
-db.pragma('user_version = 6');
+db.exec(`
+-- Questions belong to a paper. Only draft questions can be edited.
+CREATE TABLE IF NOT EXISTS questions (
+  id INTEGER PRIMARY KEY,
+  paper_id INTEGER NOT NULL REFERENCES papers(id),
+  position INTEGER NOT NULL CHECK (position > 0),
+  qtype TEXT NOT NULL CHECK (qtype IN ('mcq','written')),
+  body TEXT NOT NULL,
+  figure_path TEXT,
+  explanation TEXT,
+  model_answer TEXT,
+  topic_id INTEGER REFERENCES topics(id),
+  answer_source_type TEXT CHECK (answer_source_type IN ('lecturer','marking_scheme','textbook','checker_worked')),
+  answer_source_note TEXT,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','needs_check','approved')),
+  origin TEXT NOT NULL DEFAULT 'manual' CHECK (origin IN ('manual','ai')),
+  archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0,1)),
+  created_by INTEGER REFERENCES staff(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_questions_paper ON questions(paper_id);
+CREATE INDEX IF NOT EXISTS idx_questions_topic ON questions(topic_id);
+
+CREATE TABLE IF NOT EXISTS question_options (
+  id INTEGER PRIMARY KEY,
+  question_id INTEGER NOT NULL REFERENCES questions(id),
+  label TEXT NOT NULL CHECK (label IN ('A','B','C','D','E','F')),
+  body TEXT NOT NULL,
+  is_correct INTEGER NOT NULL DEFAULT 0 CHECK (is_correct IN (0,1)),
+  UNIQUE (question_id, label)
+);
+
+CREATE TABLE IF NOT EXISTS question_events (
+  id INTEGER PRIMARY KEY,
+  question_id INTEGER NOT NULL REFERENCES questions(id),
+  staff_id INTEGER REFERENCES staff(id),
+  action TEXT NOT NULL CHECK (action IN (
+    'created','edited','reopened','submitted','approved','sent_back','archived','restored','topic_set'
+  )),
+  detail TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_question_events_q ON question_events(question_id);
+
+CREATE TRIGGER IF NOT EXISTS question_events_no_update BEFORE UPDATE ON question_events
+BEGIN SELECT RAISE(ABORT, 'question_events is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS question_events_no_delete BEFORE DELETE ON question_events
+BEGIN SELECT RAISE(ABORT, 'question_events is append-only'); END;
+
+-- A question can only move to checking or approved when it is complete
+CREATE TRIGGER IF NOT EXISTS questions_ready_rules
+BEFORE UPDATE OF status ON questions
+WHEN NEW.status IN ('needs_check','approved')
+BEGIN
+  SELECT CASE WHEN length(trim(NEW.body)) < 3
+    THEN RAISE(ABORT, 'Write the question text') END;
+  SELECT CASE WHEN NEW.answer_source_type IS NULL OR NEW.answer_source_note IS NULL
+                   OR length(trim(NEW.answer_source_note)) < 3
+    THEN RAISE(ABORT, 'Say where the answer comes from') END;
+  SELECT CASE WHEN NEW.qtype = 'mcq' AND (
+      (SELECT COUNT(*) FROM question_options WHERE question_id = NEW.id) NOT BETWEEN 2 AND 6
+      OR (SELECT COUNT(*) FROM question_options WHERE question_id = NEW.id AND is_correct = 1) <> 1)
+    THEN RAISE(ABORT, 'Multiple choice needs 2 to 6 options and exactly one correct answer') END;
+  SELECT CASE WHEN NEW.qtype = 'written' AND (NEW.model_answer IS NULL OR length(trim(NEW.model_answer)) < 3)
+    THEN RAISE(ABORT, 'Write the model answer') END;
+END;
+
+-- Only drafts can be edited. Reopen a question first.
+CREATE TRIGGER IF NOT EXISTS questions_lock_content
+BEFORE UPDATE OF qtype, body, figure_path, explanation, model_answer, answer_source_type, answer_source_note ON questions
+WHEN OLD.status <> 'draft'
+BEGIN SELECT RAISE(ABORT, 'Reopen the question before editing it'); END;
+
+CREATE TRIGGER IF NOT EXISTS question_options_lock_ins BEFORE INSERT ON question_options
+WHEN (SELECT status FROM questions WHERE id = NEW.question_id) <> 'draft'
+BEGIN SELECT RAISE(ABORT, 'Reopen the question before editing it'); END;
+CREATE TRIGGER IF NOT EXISTS question_options_lock_upd BEFORE UPDATE ON question_options
+WHEN (SELECT status FROM questions WHERE id = OLD.question_id) <> 'draft'
+BEGIN SELECT RAISE(ABORT, 'Reopen the question before editing it'); END;
+CREATE TRIGGER IF NOT EXISTS question_options_lock_del BEFORE DELETE ON question_options
+WHEN (SELECT status FROM questions WHERE id = OLD.question_id) <> 'draft'
+BEGIN SELECT RAISE(ABORT, 'Reopen the question before editing it'); END;
+
+-- A question's topic must belong to the same course as its paper
+CREATE TRIGGER IF NOT EXISTS questions_topic_course_ins BEFORE INSERT ON questions
+WHEN NEW.topic_id IS NOT NULL
+ AND (SELECT course_id FROM topics WHERE id = NEW.topic_id) IS NOT (SELECT course_id FROM papers WHERE id = NEW.paper_id)
+BEGIN SELECT RAISE(ABORT, 'That topic belongs to a different course'); END;
+CREATE TRIGGER IF NOT EXISTS questions_topic_course_upd BEFORE UPDATE OF topic_id, paper_id ON questions
+WHEN NEW.topic_id IS NOT NULL
+ AND (SELECT course_id FROM topics WHERE id = NEW.topic_id) IS NOT (SELECT course_id FROM papers WHERE id = NEW.paper_id)
+BEGIN SELECT RAISE(ABORT, 'That topic belongs to a different course'); END;
+`);
+
+db.pragma('user_version = 7');
 
 function logAudit(staffId, action, detail, ip) {
   db.prepare('INSERT INTO audit_log (staff_id, action, detail, ip) VALUES (?, ?, ?, ?)')
@@ -325,5 +420,10 @@ function logPaperEvent(paperId, staffId, action, detail) {
     .run(paperId, staffId || null, action, detail || null);
 }
 
-module.exports = { db, logAudit, logPaperEvent, PRIVATE_DIR };
+function logQuestionEvent(questionId, staffId, action, detail) {
+  db.prepare('INSERT INTO question_events (question_id, staff_id, action, detail) VALUES (?, ?, ?, ?)')
+    .run(questionId, staffId || null, action, detail || null);
+}
+
+module.exports = { db, logAudit, logPaperEvent, logQuestionEvent, PRIVATE_DIR };
 

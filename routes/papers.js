@@ -339,4 +339,5 @@ router.post('/:id/edit', csrfCheck, (req, res) => {
   res.redirect(`/admin/papers/${paper.id}?saved=1`);
 });
 
+router.use('/:id/questions', require('./questions'));
 module.exports = router;

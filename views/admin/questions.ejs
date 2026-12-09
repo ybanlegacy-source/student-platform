@@ -1,0 +1,60 @@
+<%- include('partials/header', { title: 'Questions', active: 'papers' }) %>
+<%
+  var snippet = function (s) { s = String(s).replace(/\s+/g, ' ').trim(); return s.length > 90 ? s.slice(0, 90) + '…' : s; };
+  var base = '/admin/papers/' + paper.id + '/questions';
+%>
+<div class="pagehead split">
+  <div>
+    <div class="eyebrow">Question bank</div>
+    <h1><%= paper.code %> – <%= paper.type === 'ca' ? 'CA' : 'Exam' %> <%= fmtYear(paper.year) %></h1>
+    <div class="sub"><%= paper.course_title %> · Semester <%= paper.semester %></div>
+  </div>
+  <div class="actions-cell">
+    <a class="btn-light" href="/admin/papers/<%= paper.id %>">← Paper</a>
+    <% if (!paper.archived) { %><a class="btn" href="<%= base %>/new">＋ Add question</a><% } %>
+  </div>
+</div>
+
+<% if (saved) { %><p class="flash ok">Saved.</p><% } %>
+
+<div class="grid stats">
+  <div class="card"><div class="statlabel">Questions</div><div class="statvalue"><%= total %></div></div>
+  <div class="card"><div class="statlabel">Draft</div><div class="statvalue"><%= counts.draft %></div></div>
+  <div class="card"><div class="statlabel">Needs checking</div><div class="statvalue"><%= counts.needs_check %></div></div>
+  <div class="card"><div class="statlabel">Approved</div><div class="statvalue good"><%= counts.approved %></div></div>
+</div>
+
+<% if (rows.length === 0) { %>
+  <p class="empty">No questions yet. Open the original paper beside the editor and type them in with “Add question”.</p>
+<% } else { %>
+<div class="table-wrap"><table>
+  <thead><tr><th>#</th><th>Type</th><th>Question</th><th>Topic</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  <% rows.forEach(function (r) { %>
+    <tr class="<%= r.archived ? 'rowarch' : '' %>">
+      <td><%= r.archived ? '—' : r.num %></td>
+      <td><%= r.qtype === 'mcq' ? 'Multiple choice' : 'Written' %></td>
+      <td style="white-space:normal;min-width:240px"><%= snippet(r.body) %></td>
+      <td><%= r.topic_name || '—' %></td>
+      <td>
+        <% if (r.archived) { %><span class="tag gray">Archived</span>
+        <% } else { %><span class="tag <%= qStatus[r.status][1] %>"><%= qStatus[r.status][0] %></span><% } %>
+      </td>
+      <td>
+        <div class="actions-cell">
+          <a href="<%= base %>/<%= r.id %>">Open</a>
+          <% if (!r.archived) { %>
+            <form method="post" action="<%= base %>/<%= r.id %>/move/up"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="link-btn" <%= r.isFirst ? 'disabled' : '' %> aria-label="Move up">↑</button></form>
+            <form method="post" action="<%= base %>/<%= r.id %>/move/down"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="link-btn" <%= r.isLast ? 'disabled' : '' %> aria-label="Move down">↓</button></form>
+            <form method="post" action="<%= base %>/<%= r.id %>/archive" onsubmit="return confirm('Archive this question?')"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="link-btn" style="color:#a62828">Archive</button></form>
+          <% } else { %>
+            <form method="post" action="<%= base %>/<%= r.id %>/restore"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="link-btn">Restore</button></form>
+          <% } %>
+        </div>
+      </td>
+    </tr>
+  <% }); %>
+  </tbody>
+</table></div>
+<% } %>
+<%- include('partials/footer') %>

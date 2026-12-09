@@ -1,5 +1,5 @@
 const express = require('express');
-const { db, logAudit } = require('../db');
+const { db, logAudit, logQuestionEvent } = require('../db');
 const { LEVELS } = require('../config');
 const { csrfCheck } = require('../lib/auth');
 const { normalizeCode } = require('../lib/catalog-utils');
@@ -269,9 +269,10 @@ function showCourse(req, res, courseId, o = {}) {
      WHERE c.id = ?`
   ).get(courseId);
   if (!course) return res.status(404).render('admin/404');
-  const topics = db.prepare(
-    `SELECT id, name, status, origin, archived FROM topics
-     WHERE course_id = ? ORDER BY archived, name COLLATE NOCASE`
+   const topics = db.prepare(
+    `SELECT t.id, t.name, t.status, t.origin, t.archived,
+       (SELECT COUNT(*) FROM questions q WHERE q.topic_id = t.id AND q.archived = 0) AS q_count
+     FROM topics t WHERE t.course_id = ? ORDER BY t.archived, t.name COLLATE NOCASE`
   ).all(courseId);
   res.status(o.status || 200).render('admin/catalog-course', {
     course, topics, error: o.error || null, saved: !!o.saved
@@ -331,6 +332,12 @@ router.post('/course/:id/topic/:tid/archive', (req, res) => {
   if (!c) return res.status(404).render('admin/404');
   const t = getTopic(c.id, toId(req.params.tid));
   if (!t) return showCourse(req, res, c.id, { error: 'That topic no longer exists.', status: 404 });
+  const n = db.prepare('SELECT COUNT(*) AS c FROM questions WHERE topic_id = ? AND archived = 0').get(t.id).c;
+  if (n > 0) {
+    return showCourse(req, res, c.id, {
+      error: `${n} question(s) use this topic. A Manager must merge it into another topic first.`, status: 400
+    });
+  }
   db.prepare('UPDATE topics SET archived = 1 WHERE id = ?').run(t.id);
   logAudit(req.staff.id, 'catalog_topic_archive', `${c.code}: ${t.name}`, req.ip);
   res.redirect(`/admin/catalog/course/${c.id}?saved=1`);
@@ -343,6 +350,28 @@ router.post('/course/:id/topic/:tid/restore', (req, res) => {
   if (!t) return showCourse(req, res, c.id, { error: 'That topic no longer exists.', status: 404 });
   db.prepare('UPDATE topics SET archived = 0 WHERE id = ?').run(t.id);
   logAudit(req.staff.id, 'catalog_topic_restore', `${c.code}: ${t.name}`, req.ip);
+  res.redirect(`/admin/catalog/course/${c.id}?saved=1`);
+});
+
+router.post('/course/:id/topic/:tid/merge', (req, res) => {
+  if (req.staff.role !== 'manager') return res.status(403).render('admin/403');
+  const c = getCourse(toId(req.params.id));
+  if (!c) return res.status(404).render('admin/404');
+  const from = getTopic(c.id, toId(req.params.tid));
+  const into = getTopic(c.id, toId(req.body.into));
+  const fail = (m) => showCourse(req, res, c.id, { error: m, status: 400 });
+  if (!from || !into) return fail('That topic no longer exists.');
+  if (from.id === into.id) return fail('Choose a different topic to merge into.');
+  if (into.archived || into.status !== 'approved') return fail('You can only merge into an approved, active topic.');
+
+  const moved = db.transaction(() => {
+    const ids = db.prepare('SELECT id FROM questions WHERE topic_id = ?').all(from.id).map((r) => r.id);
+    db.prepare('UPDATE questions SET topic_id = ? WHERE topic_id = ?').run(into.id, from.id);
+    ids.forEach((qid) => logQuestionEvent(qid, req.staff.id, 'topic_set', `merged ${from.name} into ${into.name}`));
+    db.prepare('UPDATE topics SET archived = 1 WHERE id = ?').run(from.id);
+    return ids.length;
+  })();
+  logAudit(req.staff.id, 'catalog_topic_merge', `${c.code}: ${from.name} -> ${into.name} (${moved} questions)`, req.ip);
   res.redirect(`/admin/catalog/course/${c.id}?saved=1`);
 });
 

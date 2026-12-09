@@ -27,10 +27,12 @@
     <p class="empty" style="margin-top:16px">No topics yet for this course.</p>
   <% } else { %>
   <ul class="list" style="margin-top:14px">
-    <% topics.forEach(function (t) { %>
+    <% topics.forEach(function (t) {
+         var mergeTargets = topics.filter(function (x) { return x.id !== t.id && !x.archived && x.status === 'approved'; }); %>
     <li class="row<%= t.archived ? ' archived' : '' %>">
       <div class="row-main">
         <strong><%= t.name %></strong>
+        <span class="meta"><%= t.q_count %> question<%= t.q_count === 1 ? '' : 's' %></span>
         <% if (t.status === 'proposed') { %><span class="tag warn">Awaiting approval</span><% } %>
         <% if (t.origin === 'ai') { %><span class="tag indigo">AI-suggested</span><% } %>
         <% if (t.archived) { %><span class="tag gray">Archived</span><% } %>
@@ -43,6 +45,18 @@
             <button type="submit" class="btn">Save</button>
           </form>
         </details>
+        <% if (staff.role === 'manager' && !t.archived && mergeTargets.length > 0) { %>
+        <details><summary>Merge into…</summary>
+          <form method="post" action="/admin/catalog/course/<%= course.id %>/topic/<%= t.id %>/merge" class="inline-form"
+                onsubmit="return confirm('Move all of this topic\'s questions into the chosen topic and archive this one?')">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <select name="into">
+              <% mergeTargets.forEach(function (x) { %><option value="<%= x.id %>"><%= x.name %></option><% }); %>
+            </select>
+            <button type="submit" class="btn">Merge</button>
+          </form>
+        </details>
+        <% } %>
         <form method="post" action="/admin/catalog/course/<%= course.id %>/topic/<%= t.id %>/<%= t.archived ? 'restore' : 'archive' %>"
               <% if (!t.archived) { %>onsubmit="return confirm('Archive this topic?')"<% } %>>
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">

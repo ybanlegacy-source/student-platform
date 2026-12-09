@@ -12,6 +12,7 @@ app.set('views', path.join(__dirname, 'views'));
 
 // Serve CSS, JS, images from the "public" folder
 app.use(express.static(path.join(__dirname, 'public')));
+app.use('/vendor/katex', express.static(path.join(__dirname, 'node_modules', 'katex', 'dist')));
 app.use(loadStudent);
 
 // Staff dashboard

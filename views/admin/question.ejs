@@ -1,0 +1,251 @@
+<%- include('partials/header', { title: q ? 'Question' : 'New question', active: 'papers' }) %>
+<%
+  var base = '/admin/papers/' + paper.id + '/questions';
+  var shown = 4;
+  if (form.options && form.options.F) shown = 6; else if (form.options && form.options.E) shown = 5;
+%>
+<div class="pagehead split">
+  <div>
+    <div class="eyebrow">Question editor</div>
+    <h1><%= paper.code %> – <%= paper.type === 'ca' ? 'CA' : 'Exam' %> <%= fmtYear(paper.year) %></h1>
+    <div class="sub"><%= q ? 'Editing a question' : 'New question' %> · <%= paper.course_title %></div>
+  </div>
+  <a class="btn-light" href="<%= base %>">← All questions</a>
+</div>
+
+<% if (error) { %><p class="flash error" role="alert"><%= error %></p><% } %>
+<% if (errorList && errorList.length) { %>
+  <div class="flash error" role="alert"><strong>Not ready to submit:</strong>
+    <ul class="errlist"><% errorList.forEach(function (m) { %><li><%= m %></li><% }); %></ul></div>
+<% } %>
+<% if (saved) { %><p class="flash ok">Saved.</p><% } %>
+
+<div class="qgrid">
+  <div class="pdfsticky">
+    <details open class="pdfbox"><summary>Original paper (PDF)</summary>
+      <iframe class="pdfframe" src="/admin/papers/<%= paper.id %>/pdf" title="Original paper"></iframe>
+    </details>
+  </div>
+
+  <div>
+  <% if (locked) { %>
+    <section class="card">
+      <div class="headline">
+        <h2>Question</h2>
+        <div>
+          <span class="tag <%= qStatus[q.status][1] %>"><%= qStatus[q.status][0] %></span>
+          <% if (q.archived) { %><span class="tag gray">Archived</span><% } %>
+        </div>
+      </div>
+      <div class="rendered"><%- rendered.body %></div>
+      <% if (q.figure_path) { %><img class="qfigure" src="<%= base %>/<%= q.id %>/figure" alt="Figure for this question"><% } %>
+
+      <% if (q.qtype === 'mcq') { %>
+        <ul class="optlist">
+          <% rendered.options.forEach(function (o) { %>
+            <li class="<%= o.correct ? 'right' : '' %>"><strong><%= o.label %></strong> <span class="rendered inline"><%- o.html %></span><%= o.correct ? ' ✓' : '' %></li>
+          <% }); %>
+        </ul>
+      <% } else { %>
+        <div class="sectionlabel">Model answer</div>
+        <div class="rendered"><%- rendered.model_answer %></div>
+      <% } %>
+      <% if (rendered.explanation) { %>
+        <div class="sectionlabel">Explanation</div>
+        <div class="rendered"><%- rendered.explanation %></div>
+      <% } %>
+      <dl class="facts" style="margin-top:16px">
+        <dt>Topic</dt><dd><%= topicName || '—' %></dd>
+        <dt>Answer source</dt><dd><%= q.answer_source_type ? sources[q.answer_source_type] : '—' %></dd>
+        <dt>Source note</dt><dd><%= q.answer_source_note || '—' %></dd>
+      </dl>
+
+      <% if (q.archived) { %>
+        <p class="hint">This question is archived. Restore it from the question list to edit it.</p>
+      <% } else { %>
+        <p class="hint">Locked, because it is <%= q.status === 'approved' ? 'approved' : 'waiting for a checker' %>. To change it you must reopen it, which sends it back to draft so it can be checked again.</p>
+        <form method="post" action="<%= base %>/<%= q.id %>/reopen" onsubmit="return confirm('Reopen this question? It goes back to draft and must be submitted and approved again.')">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="btn">Reopen for editing</button>
+        </form>
+      <% } %>
+    </section>
+
+  <% } else { %>
+    <form method="post" enctype="multipart/form-data" id="qform"
+          action="<%= q ? base + '/' + q.id : base %>">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+      <section class="card">
+        <div class="field"><label for="qtype">Question type</label>
+          <select id="qtype" name="type">
+            <option value="mcq" <%= form.qtype !== 'written' ? 'selected' : '' %>>Multiple choice</option>
+            <option value="written" <%= form.qtype === 'written' ? 'selected' : '' %>>Written answer</option>
+          </select></div>
+
+        <div class="field" style="margin-top:14px"><label for="f_body">Question text</label>
+          <textarea id="f_body" name="body" maxlength="4000" required><%= form.body %></textarea>
+          <div class="qpreview rendered" id="pv_body"></div>
+          <small>Maths: <code>$x^2$</code> inline, <code>$$...$$</code> for a display equation. Code: put it between three backticks. A literal dollar sign: <code>\$</code>.</small></div>
+
+        <div class="field" style="margin-top:14px"><label for="f_figure">Figure (optional, PNG, JPEG or WebP, max <%= maxMb %> MB)</label>
+          <input id="f_figure" type="file" name="figure" accept="image/png,image/jpeg,image/webp">
+          <small id="figMsg" style="color:#a62828"></small>
+          <% if (q && q.figure_path) { %>
+            <img class="qfigure" src="<%= base %>/<%= q.id %>/figure" alt="Current figure">
+            <label class="dept-opt"><input type="checkbox" name="remove_figure" value="1"> Remove this figure</label>
+          <% } %></div>
+      </section>
+
+      <section class="card" id="mcqBox">
+        <h2>Options</h2>
+        <p class="hint" style="margin-top:0">Fill them in order. Tick the one correct answer.</p>
+        <% labels.forEach(function (l, i) { %>
+        <div class="optrow" <%= i >= shown ? 'hidden' : '' %>>
+          <label class="optlabel"><input type="radio" name="correct" value="<%= l %>" <%= form.correct === l ? 'checked' : '' %> aria-label="Option <%= l %> is correct"> <strong><%= l %></strong></label>
+          <div>
+            <input class="optin" name="opt_<%= l %>" maxlength="500" placeholder="Option <%= l %>" value="<%= (form.options && form.options[l]) || '' %>" data-pv="pv_opt_<%= l %>">
+            <div class="qpreview rendered inline" id="pv_opt_<%= l %>"></div>
+          </div>
+        </div>
+        <% }); %>
+        <button type="button" class="link-btn" id="addOpt">＋ Add option</button>
+      </section>
+
+      <section class="card" id="writtenBox">
+        <div class="field"><label for="f_model">Model answer</label>
+          <textarea id="f_model" name="model_answer" maxlength="3000"><%= form.model_answer %></textarea>
+          <div class="qpreview rendered" id="pv_model"></div>
+          <small>Students compare their own answer with this and rate themselves. It is never marked automatically.</small></div>
+      </section>
+
+      <section class="card">
+        <div class="field"><label for="f_explanation">Explanation (optional)</label>
+          <textarea id="f_explanation" name="explanation" maxlength="3000"><%= form.explanation %></textarea>
+          <div class="qpreview rendered" id="pv_explanation"></div>
+          <small>Only shown to students once a checker has approved the question.</small></div>
+
+        <div class="field" style="margin-top:14px"><label for="f_topic">Topic (optional)</label>
+          <select id="f_topic" name="topic_id">
+            <option value="">No topic</option>
+            <% topics.forEach(function (t) { %>
+              <option value="<%= t.id %>" <%= form.topic_id === t.id ? 'selected' : '' %>><%= t.name %></option>
+            <% }); %>
+          </select>
+          <% if (topics.length === 0) { %><small>No topics yet. Add them in Catalog, under the course.</small><% } %></div>
+      </section>
+
+      <section class="card">
+        <h2>Where does the answer come from?</h2>
+        <p class="hint" style="margin-top:0">Required before you can submit. Never paste text from a book: write the answer in your own words and give the page.</p>
+        <div class="field"><label for="f_src">Source</label>
+          <select id="f_src" name="source_type">
+            <option value="">Choose…</option>
+            <% sourceKeys.forEach(function (k) { %>
+              <option value="<%= k %>" <%= form.source_type === k ? 'selected' : '' %>><%= sources[k] %></option>
+            <% }); %>
+          </select></div>
+        <div class="field" style="margin-top:12px"><label for="f_srcnote">Note (name, title and page, or reason)</label>
+          <input id="f_srcnote" name="source_note" maxlength="300" value="<%= form.source_note %>"></div>
+      </section>
+
+      <button type="submit" class="btn" id="saveBtn">Save question</button>
+    </form>
+
+    <% if (q) { %>
+    <form method="post" action="<%= base %>/<%= q.id %>/submit" style="margin-top:14px" onsubmit="return confirm('Submit this question for checking? You will not be able to edit it unless you reopen it.')">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button type="submit" class="btn good">Submit for checking</button>
+      <span class="hint">Save your changes first.</span>
+    </form>
+    <% } %>
+  <% } %>
+
+  <% if (q) { %>
+    <section class="card" style="margin-top:16px">
+      <h2>History</h2>
+      <% if (history.length === 0) { %><p class="empty">No history yet.</p><% } else { %>
+      <div class="list">
+        <% history.forEach(function (h) { %>
+        <div class="listrow"><div class="grow">
+          <strong><%= h.action.replace('_', ' ') %></strong>
+          <small><%= h.name || 'Unknown' %> · <%= h.created_at %> UTC<%= h.detail ? ' · ' + h.detail : '' %></small>
+        </div></div>
+        <% }); %>
+      </div>
+      <% } %>
+    </section>
+  <% } %>
+  </div>
+</div>
+
+<% if (!locked) { %>
+<script>
+(function () {
+  var CSRF = <%- JSON.stringify(csrfToken) %>;
+  var PREVIEW = <%- JSON.stringify(base + '/preview') %>;
+  var MAXMB = <%= maxMb %>;
+
+  function attach(input, box, inline) {
+    var timer = null, last = null;
+    function run() {
+      var v = input.value;
+      if (v === last) return;
+      last = v;
+      if (!v.trim()) { box.innerHTML = ''; return; }
+      fetch(PREVIEW, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ _csrf: CSRF, text: v, inline: inline ? '1' : '' })
+      })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) { if (d) box.innerHTML = d.html; })
+        .catch(function () {});
+    }
+    input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(run, 350); });
+    run();
+  }
+
+  attach(document.getElementById('f_body'), document.getElementById('pv_body'), false);
+  attach(document.getElementById('f_model'), document.getElementById('pv_model'), false);
+  attach(document.getElementById('f_explanation'), document.getElementById('pv_explanation'), false);
+  document.querySelectorAll('.optin').forEach(function (el) {
+    attach(el, document.getElementById(el.dataset.pv), true);
+  });
+
+  var qtype = document.getElementById('qtype');
+  function sync() {
+    var mcq = qtype.value === 'mcq';
+    document.getElementById('mcqBox').hidden = !mcq;
+    document.getElementById('writtenBox').hidden = mcq;
+  }
+  qtype.addEventListener('change', sync);
+  sync();
+
+  var rows = document.querySelectorAll('.optrow');
+  var addBtn = document.getElementById('addOpt');
+  function updateAdd() {
+    var hiddenCount = Array.prototype.filter.call(rows, function (r) { return r.hidden; }).length;
+    addBtn.hidden = hiddenCount === 0;
+  }
+  addBtn.addEventListener('click', function () {
+    for (var i = 0; i < rows.length; i++) { if (rows[i].hidden) { rows[i].hidden = false; break; } }
+    updateAdd();
+  });
+  updateAdd();
+
+  document.getElementById('f_figure').addEventListener('change', function () {
+    var f = this.files[0], m = document.getElementById('figMsg');
+    m.textContent = '';
+    if (f && f.size > MAXMB * 1048576) {
+      m.textContent = 'That file is ' + (f.size / 1048576).toFixed(1) + ' MB. The maximum is ' + MAXMB + ' MB.';
+      this.value = '';
+    }
+  });
+  document.getElementById('qform').addEventListener('submit', function () {
+    var b = document.getElementById('saveBtn'); b.disabled = true; b.textContent = 'Saving…';
+  });
+})();
+</script>
+<% } %>
+<%- include('partials/footer') %>
