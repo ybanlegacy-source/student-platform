@@ -37,7 +37,8 @@ function show(req, res, o) {
     department = o.departmentId ? departments.find((d) => d.id === o.departmentId) || null : null;
     if (department) {
       courses = db.prepare(
-        `SELECT c.*, (SELECT COUNT(*) FROM papers p WHERE p.course_id = c.id) AS total_papers
+                `SELECT c.*, (SELECT COUNT(*) FROM papers p WHERE p.course_id = c.id) AS total_papers,
+           (SELECT COUNT(*) FROM topics t WHERE t.course_id = c.id AND t.archived = 0) AS topic_count
          FROM courses c WHERE c.department_id = ? ORDER BY c.archived, c.level, c.code`
       ).all(department.id);
     }
@@ -254,6 +255,95 @@ router.post('/course/:id/restore', (req, res) => {
   db.prepare('UPDATE courses SET archived = 0 WHERE id = ?').run(c.id);
   logAudit(req.staff.id, 'catalog_course_restore', c.code, req.ip);
   back(res, c.faculty_id, c.department_id);
+});
+
+/* ---------- Topics (per course) ---------- */
+const MAX_TOPICS = 30;
+
+function showCourse(req, res, courseId, o = {}) {
+  const course = db.prepare(
+    `SELECT c.*, d.name AS dept_name, d.faculty_id, f.name AS faculty_name
+     FROM courses c
+     JOIN departments d ON d.id = c.department_id
+     JOIN faculties f ON f.id = d.faculty_id
+     WHERE c.id = ?`
+  ).get(courseId);
+  if (!course) return res.status(404).render('admin/404');
+  const topics = db.prepare(
+    `SELECT id, name, status, origin, archived FROM topics
+     WHERE course_id = ? ORDER BY archived, name COLLATE NOCASE`
+  ).all(courseId);
+  res.status(o.status || 200).render('admin/catalog-course', {
+    course, topics, error: o.error || null, saved: !!o.saved
+  });
+}
+
+const getTopic = (courseId, topicId) =>
+  (topicId ? db.prepare('SELECT * FROM topics WHERE id = ? AND course_id = ?').get(topicId, courseId) : null);
+
+router.get('/course/:id', (req, res) => {
+  showCourse(req, res, toId(req.params.id), { saved: req.query.saved === '1' });
+});
+
+router.post('/course/:id/topic/add', (req, res) => {
+  const c = getCourse(toId(req.params.id));
+  if (!c) return res.status(404).render('admin/404');
+  const fail = (m) => showCourse(req, res, c.id, { error: m, status: 400 });
+  if (c.archived) return fail('Restore this course before adding topics.');
+
+  const name = cleanName(req.body.name);
+  if (name.length < 2 || name.length > 80) return fail('Enter a topic name (2 to 80 characters).');
+  const n = db.prepare('SELECT COUNT(*) AS c FROM topics WHERE course_id = ? AND archived = 0').get(c.id).c;
+  if (n >= MAX_TOPICS) return fail(`A course can have at most ${MAX_TOPICS} topics.`);
+
+  try {
+    db.prepare('INSERT INTO topics (course_id, name, created_by) VALUES (?, ?, ?)').run(c.id, name, req.staff.id);
+  } catch (e) {
+    if (!isUnique(e)) throw e;
+    return fail('This course already has a topic with that name (it may be archived).');
+  }
+  logAudit(req.staff.id, 'catalog_topic_add', `${c.code}: ${name}`, req.ip);
+  res.redirect(`/admin/catalog/course/${c.id}?saved=1`);
+});
+
+router.post('/course/:id/topic/:tid/rename', (req, res) => {
+  const c = getCourse(toId(req.params.id));
+  if (!c) return res.status(404).render('admin/404');
+  const t = getTopic(c.id, toId(req.params.tid));
+  if (!t) return showCourse(req, res, c.id, { error: 'That topic no longer exists.', status: 404 });
+
+  const name = cleanName(req.body.name);
+  if (name.length < 2 || name.length > 80) {
+    return showCourse(req, res, c.id, { error: 'Enter a topic name (2 to 80 characters).', status: 400 });
+  }
+  try {
+    db.prepare('UPDATE topics SET name = ? WHERE id = ?').run(name, t.id);
+  } catch (e) {
+    if (!isUnique(e)) throw e;
+    return showCourse(req, res, c.id, { error: 'Another topic in this course already has that name.', status: 400 });
+  }
+  logAudit(req.staff.id, 'catalog_topic_rename', `${c.code}: ${t.name} -> ${name}`, req.ip);
+  res.redirect(`/admin/catalog/course/${c.id}?saved=1`);
+});
+
+router.post('/course/:id/topic/:tid/archive', (req, res) => {
+  const c = getCourse(toId(req.params.id));
+  if (!c) return res.status(404).render('admin/404');
+  const t = getTopic(c.id, toId(req.params.tid));
+  if (!t) return showCourse(req, res, c.id, { error: 'That topic no longer exists.', status: 404 });
+  db.prepare('UPDATE topics SET archived = 1 WHERE id = ?').run(t.id);
+  logAudit(req.staff.id, 'catalog_topic_archive', `${c.code}: ${t.name}`, req.ip);
+  res.redirect(`/admin/catalog/course/${c.id}?saved=1`);
+});
+
+router.post('/course/:id/topic/:tid/restore', (req, res) => {
+  const c = getCourse(toId(req.params.id));
+  if (!c) return res.status(404).render('admin/404');
+  const t = getTopic(c.id, toId(req.params.tid));
+  if (!t) return showCourse(req, res, c.id, { error: 'That topic no longer exists.', status: 404 });
+  db.prepare('UPDATE topics SET archived = 0 WHERE id = ?').run(t.id);
+  logAudit(req.staff.id, 'catalog_topic_restore', `${c.code}: ${t.name}`, req.ip);
+  res.redirect(`/admin/catalog/course/${c.id}?saved=1`);
 });
 
 module.exports = router;

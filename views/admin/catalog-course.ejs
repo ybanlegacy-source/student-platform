@@ -1,0 +1,57 @@
+<%- include('partials/header', { title: course.code, active: 'catalog' }) %>
+<div class="pagehead split">
+  <div>
+    <div class="eyebrow">Catalog</div>
+    <h1><%= course.code %> · <%= course.title %></h1>
+    <div class="sub"><%= course.faculty_name %> › <%= course.dept_name %> · Level <%= course.level %></div>
+  </div>
+  <a class="btn-light" href="/admin/catalog?faculty=<%= course.faculty_id %>&department=<%= course.department_id %>">← Back to courses</a>
+</div>
+
+<% if (error) { %><p class="flash error" role="alert"><%= error %></p><% } %>
+<% if (saved) { %><p class="flash ok">Saved.</p><% } %>
+
+<section class="card">
+  <h2>Topics</h2>
+  <p class="sub">The syllabus areas this course covers. Questions are tagged against this list, and students practise by topic. Aim for 5 to 12 topics, taken from the course outline, not from one exam paper.</p>
+
+  <% if (!course.archived) { %>
+  <form method="post" action="/admin/catalog/course/<%= course.id %>/topic/add" class="add-form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <label>New topic <input name="name" maxlength="80" required></label>
+    <button type="submit" class="btn">Add topic</button>
+  </form>
+  <% } %>
+
+  <% if (topics.length === 0) { %>
+    <p class="empty" style="margin-top:16px">No topics yet for this course.</p>
+  <% } else { %>
+  <ul class="list" style="margin-top:14px">
+    <% topics.forEach(function (t) { %>
+    <li class="row<%= t.archived ? ' archived' : '' %>">
+      <div class="row-main">
+        <strong><%= t.name %></strong>
+        <% if (t.status === 'proposed') { %><span class="tag warn">Awaiting approval</span><% } %>
+        <% if (t.origin === 'ai') { %><span class="tag indigo">AI-suggested</span><% } %>
+        <% if (t.archived) { %><span class="tag gray">Archived</span><% } %>
+      </div>
+      <div class="row-actions">
+        <details><summary>Rename</summary>
+          <form method="post" action="/admin/catalog/course/<%= course.id %>/topic/<%= t.id %>/rename" class="inline-form">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input name="name" value="<%= t.name %>" maxlength="80" required>
+            <button type="submit" class="btn">Save</button>
+          </form>
+        </details>
+        <form method="post" action="/admin/catalog/course/<%= course.id %>/topic/<%= t.id %>/<%= t.archived ? 'restore' : 'archive' %>"
+              <% if (!t.archived) { %>onsubmit="return confirm('Archive this topic?')"<% } %>>
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="link-btn"><%= t.archived ? 'Restore' : 'Archive' %></button>
+        </form>
+      </div>
+    </li>
+    <% }); %>
+  </ul>
+  <% } %>
+</section>
+<%- include('partials/footer') %>

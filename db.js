@@ -11,6 +11,21 @@ const db = new Database(process.env.DB_PATH || path.join(DATA_DIR, 'platform.sql
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
+const staffDdl = (name) => `
+CREATE TABLE ${name} (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT COLLATE NOCASE UNIQUE,
+  phone TEXT UNIQUE,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('uploader','reviewer','manager','checker')),
+  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+  must_change_password INTEGER NOT NULL DEFAULT 1 CHECK (must_change_password IN (0,1)),
+  created_by INTEGER REFERENCES staff(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  CHECK (email IS NOT NULL OR phone IS NOT NULL)
+)`;
+
 const papersDdl = (name) => `
 CREATE TABLE ${name} (
   id INTEGER PRIMARY KEY,
@@ -65,20 +80,29 @@ if (db.pragma('user_version', { simple: true }) < 3) {
   }
 }
 
+// Migration v6: staff gains the 'checker' role. SQLite cannot change a CHECK rule in place,
+// so the table is rebuilt. It only runs if the old table lacks the new role.
+{
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='staff'").get();
+  if (row && !row.sql.includes("'checker'")) {
+    const cols = 'id, name, email, phone, password_hash, role, active, must_change_password, created_by, created_at';
+    db.pragma('foreign_keys = OFF');
+    try {
+      db.transaction(() => {
+        db.exec(staffDdl('staff_new'));
+        db.exec(`INSERT INTO staff_new (${cols}) SELECT ${cols} FROM staff`);
+        db.exec('DROP TABLE staff');
+        db.exec('ALTER TABLE staff_new RENAME TO staff');
+        if (db.pragma('foreign_key_check').length > 0) throw new Error('Migration v6 broke a foreign key.');
+      })();
+    } finally {
+      db.pragma('foreign_keys = ON');
+    }
+  }
+}
+
 db.exec(`
-CREATE TABLE IF NOT EXISTS staff (
-  id INTEGER PRIMARY KEY,
-  name TEXT NOT NULL,
-  email TEXT COLLATE NOCASE UNIQUE,
-  phone TEXT UNIQUE,
-  password_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('uploader','reviewer','manager')),
-  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
-  must_change_password INTEGER NOT NULL DEFAULT 1 CHECK (must_change_password IN (0,1)),
-  created_by INTEGER REFERENCES staff(id),
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  CHECK (email IS NOT NULL OR phone IS NOT NULL)
-);
+${staffDdl('IF NOT EXISTS staff')};
 
 CREATE TABLE IF NOT EXISTS sessions (
   id INTEGER PRIMARY KEY,
@@ -196,9 +220,8 @@ WHEN NEW.status = 'published'
 BEGIN
   SELECT RAISE(ABORT, 'Set a platform price before publishing');
 END;
-`);
 
-db.exec(`
+-- Students
 CREATE TABLE IF NOT EXISTS students (
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
@@ -228,9 +251,8 @@ CREATE TABLE IF NOT EXISTS password_resets (
   used_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
-`);
 
-db.exec(`
+-- Orders and purchases
 CREATE TABLE IF NOT EXISTS orders (
   id INTEGER PRIMARY KEY,
   student_id INTEGER NOT NULL REFERENCES students(id),
@@ -262,9 +284,36 @@ CREATE TABLE IF NOT EXISTS purchases (
   UNIQUE (student_id, paper_id)
 );
 CREATE INDEX IF NOT EXISTS idx_purchases_student ON purchases(student_id);
+
+-- Topics: the syllabus areas of a course. Questions will be tagged against these.
+CREATE TABLE IF NOT EXISTS topics (
+  id INTEGER PRIMARY KEY,
+  course_id INTEGER NOT NULL REFERENCES courses(id),
+  name TEXT NOT NULL COLLATE NOCASE,
+  status TEXT NOT NULL DEFAULT 'approved' CHECK (status IN ('proposed','approved')),
+  origin TEXT NOT NULL DEFAULT 'manual' CHECK (origin IN ('manual','ai')),
+  archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0,1)),
+  created_by INTEGER REFERENCES staff(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (course_id, name)
+);
+CREATE INDEX IF NOT EXISTS idx_topics_course ON topics(course_id);
+
+-- Which departments a checker may check
+CREATE TABLE IF NOT EXISTS staff_departments (
+  staff_id INTEGER NOT NULL REFERENCES staff(id),
+  department_id INTEGER NOT NULL REFERENCES departments(id),
+  PRIMARY KEY (staff_id, department_id)
+);
+CREATE TRIGGER IF NOT EXISTS staff_departments_checker_only
+BEFORE INSERT ON staff_departments
+WHEN (SELECT role FROM staff WHERE id = NEW.staff_id) IS NOT 'checker'
+BEGIN
+  SELECT RAISE(ABORT, 'Only checkers have department assignments');
+END;
 `);
 
-db.pragma('user_version = 5');
+db.pragma('user_version = 6');
 
 function logAudit(staffId, action, detail, ip) {
   db.prepare('INSERT INTO audit_log (staff_id, action, detail, ip) VALUES (?, ?, ?, ?)')
@@ -277,3 +326,4 @@ function logPaperEvent(paperId, staffId, action, detail) {
 }
 
 module.exports = { db, logAudit, logPaperEvent, PRIVATE_DIR };
+

@@ -154,3 +154,16 @@ a.btn-light{border:1.5px solid var(--border);background:#fff;color:var(--text)}
 .bigprice{font:600 34px Fraunces,Georgia,serif;color:var(--indigo);margin:0 0 2px}
 .priceform{display:flex;gap:6px;align-items:center}
 .priceform input{width:110px}
+
+
+.actions-cell{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.actions-cell form{margin:0}
+.actions-cell select{border:1.5px solid var(--border);border-radius:8px;padding:7px 8px;height:34px;background:#fff}
+.secret{font:600 20px ui-monospace,Consolas,monospace;background:#F5F5FC;border:1.5px solid #cfd0ff;border-radius:8px;padding:6px 12px;letter-spacing:.04em;user-select:all}
+
+
+.dept-details summary{list-style:none;cursor:pointer}
+.dept-box{display:block;margin-top:8px;width:320px;max-width:100%;max-height:240px;overflow:auto;border:1.5px solid var(--border);border-radius:10px;padding:10px;background:#fff}
+.dept-fac{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700;margin:8px 0 4px}
+.dept-opt{display:flex;gap:8px;align-items:center;padding:3px 0;font-size:13px}
+.dept-box .btn{margin-top:10px}

@@ -23,7 +23,7 @@
     </label>
     <button type="submit" class="btn">Create account</button>
   </form>
-  <p class="hint"><strong>Uploader:</strong> uploads papers and manages the Catalog. <strong>Reviewer:</strong> checks PDFs and publishes. <strong>Manager:</strong> everything, plus pricing and team. A temporary password is shown once; they must choose their own at first login.</p>
+  <p class="hint"><strong>Uploader:</strong> uploads papers and manages the Catalog. <strong>Reviewer:</strong> checks PDFs and publishes. <strong>Checker:</strong> approves questions and answers for the departments you assign. <strong>Manager:</strong> everything, plus pricing and team. A temporary password is shown once; they must choose their own at first login.</p>
 </section>
 
 <section class="card">
@@ -31,7 +31,8 @@
   <div class="table-wrap"><table>
     <thead><tr><th>Name</th><th>Login</th><th>Role</th><th>Status</th><th>Last login (UTC)</th><th>Actions</th></tr></thead>
     <tbody>
-    <% members.forEach(function (m) { %>
+    <% members.forEach(function (m) {
+         var mine = assigned[m.id] || []; %>
       <tr>
         <td><strong><%= m.name %></strong></td>
         <td><%= m.email || m.phone %></td>
@@ -39,6 +40,7 @@
         <td>
           <% if (m.active) { %><span class="tag ok">Active</span><% } else { %><span class="tag gray">Deactivated</span><% } %>
           <% if (m.active && m.must_change_password) { %><span class="tag warn">Temp password</span><% } %>
+          <% if (m.active && m.role === 'checker' && mine.length === 0) { %><span class="tag warn">No departments</span><% } %>
         </td>
         <td><%= m.last_login || 'Never' %></td>
         <td>
@@ -54,6 +56,20 @@
               </select>
               <button type="submit">Save</button>
             </form>
+            <% if (m.role === 'checker') { %>
+            <details class="dept-details"><summary class="link-btn">Departments (<%= mine.length %>)</summary>
+              <form method="post" action="/admin/team/<%= m.id %>/departments" class="dept-box">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <% var lastFac = null; %>
+                <% deptRows.forEach(function (d) { %>
+                  <% if (d.faculty_name !== lastFac) { lastFac = d.faculty_name; %><div class="dept-fac"><%= d.faculty_name %></div><% } %>
+                  <label class="dept-opt"><input type="checkbox" name="department_ids" value="<%= d.id %>" <%= mine.indexOf(d.id) !== -1 ? 'checked' : '' %>> <%= d.name %></label>
+                <% }); %>
+                <% if (deptRows.length === 0) { %><p class="hint">No departments yet.</p><% } %>
+                <button type="submit" class="btn">Save departments</button>
+              </form>
+            </details>
+            <% } %>
             <form method="post" action="/admin/team/<%= m.id %>/reset" onsubmit="return confirm('Reset this password? They will be signed out.')">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <button type="submit" class="link-btn">Reset password</button>
@@ -65,7 +81,7 @@
             <% } else { %>
             <form method="post" action="/admin/team/<%= m.id %>/reactivate">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-              <button type="submit" class="link-btn">Re-activate</button>
+              <button type="submit" class="link-btn">Reactivate</button>
             </form>
             <% } %>
           </div>

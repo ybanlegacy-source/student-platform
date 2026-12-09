@@ -3,8 +3,8 @@ const { hashPassword, generateTempPassword } = require('../lib/password');
 const { normalizeIdentifier } = require('../lib/auth');
 
 const [name, identifier, role] = process.argv.slice(2);
-if (!name || !identifier || !['uploader', 'reviewer', 'manager'].includes(role)) {
-  console.error('Usage: node scripts/create-staff.js "Full Name" email-or-phone uploader|reviewer|manager');
+if (!name || !identifier || !['uploader', 'reviewer', 'manager', 'checker'].includes(role)) {
+  console.error('Usage: node scripts/create-staff.js "Full Name" email-or-phone uploader|reviewer|manager|checker');
   process.exit(1);
 }
 const ident = normalizeIdentifier(identifier);

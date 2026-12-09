@@ -170,6 +170,7 @@
             <strong><%= c.code %></strong>
             <span><%= c.title %></span>
             <span class="meta">Level <%= c.level %> · <%= c.total_papers %> paper<%= c.total_papers === 1 ? '' : 's' %></span>
+                       <a href="/admin/catalog/course/<%= c.id %>">Topics (<%= c.topic_count %>)</a>
             <% if (c.archived) { %><span class="tag gray">Archived</span><% } %>
           </div>
           <div class="row-actions">

@@ -7,7 +7,7 @@
   <div class="eyebrow">Content operations</div>
   <h1>Overview</h1>
   <div class="sub"><%= staff.role === 'uploader' ? 'Your content work at a glance.' : 'What needs attention.' %></div>
-  <% if (staff.role !== 'reviewer') { %><p style="margin:14px 0 0"><a class="btn" href="/admin/papers?upload=1">＋ Upload paper</a></p><% } %>
+   <% if (staff.role === 'uploader' || staff.role === 'manager') { %><p style="margin:14px 0 0"><a class="btn" href="/admin/papers?upload=1">＋ Upload paper</a></p><% } %>
 </div>
 
 <% if (counts) { %>
@@ -83,6 +83,13 @@
       </tbody>
     </table></div>
   <% } %>
+</section>
+<% } %>
+
+<% if (staff.role === 'checker') { %>
+<section class="card">
+  <h2>Question checking</h2>
+  <p class="empty">Nothing to check yet. Questions in your assigned departments will appear here.</p>
 </section>
 <% } %>
 <%- include('partials/footer') %>
