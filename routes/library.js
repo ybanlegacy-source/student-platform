@@ -32,14 +32,7 @@ router.get('/library', requireStudent, (req, res) => {
   res.render('library', { items, insights: insightsFor(req.student.id) });
 });
 
-  const items = rows.map((r) => ({
-    id: r.id, code: r.code, title: r.title, type: r.type,
-    year: `${r.year}/${r.year + 1}`,
-    semester: r.semester === 1 ? 'First Semester' : 'Second Semester',
-    subject: r.subject, available: !!r.available
-  }));
-  res.render('library', { items });
-});
+
 
 router.get('/download/:id', requireStudent, async (req, res) => {
   const id = parseInt(req.params.id, 10);
