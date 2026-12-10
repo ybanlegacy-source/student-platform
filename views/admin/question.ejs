@@ -192,6 +192,7 @@
 </div>
 
 <% if (!locked) { %>
+
 <script>
 (function () {
   var CSRF = <%- JSON.stringify(csrfToken) %>;
@@ -259,5 +260,6 @@
   });
 })();
 </script>
+
 <% } %>
 <%- include('partials/footer') %>
