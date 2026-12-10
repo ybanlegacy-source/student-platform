@@ -1,0 +1,106 @@
+<%- include('partials/header', { title: 'Check question', active: 'questions' }) %>
+<%
+  var base = '/admin/questions/' + q.id;
+  var isAi = q.origin === 'ai';
+%>
+<div class="pagehead split">
+  <div>
+    <div class="eyebrow">Question Check</div>
+    <h1><%= q.code %> – <%= q.ptype === 'ca' ? 'CA' : 'Exam' %> <%= fmtYear(q.year) %> · Q<%= num %></h1>
+    <div class="sub"><%= q.course_title %> · <%= q.dept_name %> · Semester <%= q.semester %></div>
+  </div>
+  <a class="btn-light" href="/admin/questions">← Queue</a>
+</div>
+
+<% if (error) { %><p class="flash error" role="alert"><%= error %></p><% } %>
+
+<div class="qgrid">
+  <div class="pdfsticky">
+    <details open class="pdfbox"><summary>Original paper (PDF)</summary>
+      <iframe class="pdfframe" src="<%= base %>/pdf" title="Original paper"></iframe>
+    </details>
+    <p class="hint"><a href="<%= base %>/pdf" target="_blank" rel="noopener">Open the PDF in a new tab</a> (better on a phone).</p>
+  </div>
+
+  <div>
+    <section class="card">
+      <div class="headline">
+        <h2>Question as students will see it</h2>
+        <div>
+          <span class="tag <%= q.qtype === 'mcq' ? 'indigo' : 'gray' %>"><%= q.qtype === 'mcq' ? 'Multiple choice' : 'Written' %></span>
+          <% if (isAi) { %><span class="tag indigo">AI-assisted</span><% } %>
+        </div>
+      </div>
+      <div class="rendered"><%- rendered.body %></div>
+      <% if (q.figure_path) { %><img class="qfigure" src="<%= base %>/figure" alt="Figure for this question"><% } %>
+
+      <% if (q.qtype === 'mcq') { %>
+        <ul class="optlist">
+          <% rendered.options.forEach(function (o) { %>
+            <li class="<%= o.correct ? 'right' : '' %>"><strong><%= o.label %></strong> <span class="rendered inline"><%- o.html %></span><%= o.correct ? ' ✓ marked correct' : '' %></li>
+          <% }); %>
+        </ul>
+      <% } else { %>
+        <div class="sectionlabel">Model answer</div>
+        <div class="rendered"><%- rendered.model_answer %></div>
+      <% } %>
+      <% if (rendered.explanation) { %>
+        <div class="sectionlabel">Explanation (shown to students as a reviewed explanation once you approve)</div>
+        <div class="rendered"><%- rendered.explanation %></div>
+      <% } %>
+
+      <dl class="facts" style="margin-top:16px">
+        <dt>Topic</dt><dd><%= topicName || '—' %></dd>
+        <dt>Answer source</dt><dd><%= sources[q.answer_source_type] || '—' %></dd>
+        <dt>Source note</dt><dd><%= q.answer_source_note || '—' %></dd>
+        <dt>Typed by</dt><dd><%= q.creator_name || '—' %></dd>
+      </dl>
+
+      <% if (isAi) { %>
+      <div class="aibox"><strong>AI-assisted</strong>
+        The uploader says an AI tool helped with this question or its answer. Do not trust the answer until you have opened the cited source yourself.
+        <% if (q.ai_notes) { %><br><br><strong>AI pre-check notes</strong> (a screening aid, not a verification)<br><%= q.ai_notes %><% } %>
+      </div>
+      <% } %>
+    </section>
+
+    <section class="card">
+      <h2>Your decision</h2>
+      <form method="post" action="<%= base %>/approve">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="version" value="<%= version %>">
+        <label class="dept-opt" style="align-items:flex-start">
+          <input type="checkbox" name="confirm" value="1" required style="margin-top:4px">
+          <span><%= isAi
+            ? 'I opened the cited source and it supports this answer.'
+            : 'I checked this answer against the source and it is correct for this course.' %></span>
+        </label>
+        <button type="submit" class="btn good" style="margin-top:12px">✓ Approve question</button>
+      </form>
+
+      <form method="post" action="<%= base %>/send-back" style="margin-top:20px">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="version" value="<%= version %>">
+        <div class="field"><label for="reason">Send back to the uploader</label>
+          <textarea id="reason" name="reason" maxlength="500" required placeholder="What is wrong? e.g. the correct option should be C, see page 12 of the notes."><%= reason %></textarea>
+          <small>The uploader will see this reason.</small></div>
+        <button type="submit" style="margin-top:10px">Send back</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>History</h2>
+      <% if (history.length === 0) { %><p class="empty">No history yet.</p><% } else { %>
+      <div class="list">
+        <% history.forEach(function (h) { %>
+        <div class="listrow"><div class="grow">
+          <strong><%= eventLabel[h.action] || h.action %></strong>
+          <small><%= h.name || 'Unknown' %> · <%= h.created_at %> UTC<%= h.detail ? ' · ' + h.detail : '' %></small>
+        </div></div>
+        <% }); %>
+      </div>
+      <% } %>
+    </section>
+  </div>
+</div>
+<%- include('partials/footer') %>

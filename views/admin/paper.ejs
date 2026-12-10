@@ -100,15 +100,15 @@
       <% } %>
     </section>
 
-        <section class="card">
+         <section class="card">
       <h2>Questions (Digital and Hybrid)</h2>
-      <p class="sub">Type this paper's questions and answers. Students only ever see approved questions.</p>
-      <a class="btn" href="/admin/papers/<%= paper.id %>/questions">Open question editor</a>
-    </section>
-
-        <section class="card">
-      <h2>Questions (Digital and Hybrid)</h2>
-      <p class="sub">Type this paper's questions and answers. Students only ever see approved questions.</p>
+      <% if (qstats.total === 0) { %>
+        <p class="sub">No questions yet. Type this paper's questions and answers. Students only ever see approved questions.</p>
+      <% } else { %>
+        <p style="margin:0 0 6px"><strong><%= qstats.approved %> of <%= qstats.total %></strong> approved
+          <% if (qstats.approved === qstats.total) { %><span class="tag ok">Ready for Digital mode</span><% } else { %><span class="tag warn">Not ready</span><% } %></p>
+        <p class="hint" style="margin-top:0"><%= qstats.draft %> draft · <%= qstats.waiting %> waiting for a checker</p>
+      <% } %>
       <a class="btn" href="/admin/papers/<%= paper.id %>/questions">Open question editor</a>
     </section>
 

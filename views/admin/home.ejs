@@ -88,8 +88,21 @@
 
 <% if (staff.role === 'checker') { %>
 <section class="card">
-  <h2>Question checking</h2>
-  <p class="empty">Nothing to check yet. Questions in your assigned departments will appear here.</p>
+  <h2>Waiting for your check (<%= qwaiting %>)</h2>
+  <% if (qnodept) { %>
+    <p class="empty">You have no departments assigned. Ask a Manager to assign them in Team.</p>
+  <% } else if (qlist.length === 0) { %>
+    <p class="empty">Nothing waiting. Questions you created, edited or submitted never appear here.</p>
+  <% } else { %>
+    <div class="list">
+    <% qlist.forEach(function (i) { %>
+      <div class="listrow"><div class="grow">
+        <strong><a href="/admin/questions/<%= i.id %>"><%= i.code %> · Q<%= i.num %></a></strong>
+        <small><%= i.ptype === 'ca' ? 'CA' : 'Exam' %> · <%= fmtYear(i.year) %> · Semester <%= i.semester %></small>
+      </div></div>
+    <% }); %>
+    </div>
+  <% } %>
 </section>
 <% } %>
 <%- include('partials/footer') %>

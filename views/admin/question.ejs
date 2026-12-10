@@ -19,6 +19,9 @@
     <ul class="errlist"><% errorList.forEach(function (m) { %><li><%= m %></li><% }); %></ul></div>
 <% } %>
 <% if (saved) { %><p class="flash ok">Saved.</p><% } %>
+<% if (sentBack) { %>
+  <div class="flash error" role="alert"><strong>Sent back by <%= sentBack.name || 'a checker' %>:</strong> <%= sentBack.detail %></div>
+<% } %>
 
 <div class="qgrid">
   <div class="pdfsticky">
@@ -33,7 +36,8 @@
       <div class="headline">
         <h2>Question</h2>
         <div>
-          <span class="tag <%= qStatus[q.status][1] %>"><%= qStatus[q.status][0] %></span>
+                    <span class="tag <%= qStatus[q.status][1] %>"><%= qStatus[q.status][0] %></span>
+          <% if (q.origin === 'ai') { %><span class="tag indigo">AI-assisted</span><% } %>
           <% if (q.archived) { %><span class="tag gray">Archived</span><% } %>
         </div>
       </div>
@@ -147,6 +151,14 @@
           </select></div>
         <div class="field" style="margin-top:12px"><label for="f_srcnote">Note (name, title and page, or reason)</label>
           <input id="f_srcnote" name="source_note" maxlength="300" value="<%= form.source_note %>"></div>
+      </section>
+
+           <section class="card">
+        <label class="dept-opt" style="align-items:flex-start">
+          <input type="checkbox" name="ai_assisted" value="1" <%= form.ai ? 'checked' : '' %> style="margin-top:4px">
+          <span>An AI tool helped draft this question or its answer</span>
+        </label>
+        <p class="hint">Tick this if you used any AI tool, even a pasted chat answer. The checker then has to confirm the source before approving. Being honest here protects students.</p>
       </section>
 
       <button type="submit" class="btn" id="saveBtn">Save question</button>

@@ -408,7 +408,68 @@ WHEN NEW.topic_id IS NOT NULL
 BEGIN SELECT RAISE(ABORT, 'That topic belongs to a different course'); END;
 `);
 
-db.pragma('user_version = 7');
+{
+  const cols = db.pragma('table_info(questions)').map((c) => c.name);
+  const add = (name, ddl) => {
+    if (!cols.includes(name)) db.exec(`ALTER TABLE questions ADD COLUMN ${name} ${ddl}`);
+  };
+  add('approved_by', 'INTEGER REFERENCES staff(id)');
+  add('approved_at', 'TEXT');
+  add('source_confirmed', 'INTEGER NOT NULL DEFAULT 0');
+  add('ai_notes', 'TEXT');
+}
+
+db.exec(`
+-- Approval rules, enforced here so no forgotten route can bypass them
+CREATE TRIGGER IF NOT EXISTS questions_approval_rules
+BEFORE UPDATE OF status ON questions
+WHEN NEW.status = 'approved'
+BEGIN
+  SELECT CASE WHEN OLD.status <> 'needs_check'
+    THEN RAISE(ABORT, 'Only questions waiting for a check can be approved') END;
+  SELECT CASE WHEN NEW.approved_by IS NULL
+                OR (SELECT role FROM staff WHERE id = NEW.approved_by) IS NOT 'checker'
+    THEN RAISE(ABORT, 'Only a checker can approve questions') END;
+  SELECT CASE WHEN NEW.created_by = NEW.approved_by
+                OR EXISTS (SELECT 1 FROM question_events
+                           WHERE question_id = NEW.id AND staff_id = NEW.approved_by
+                             AND action IN ('created','edited','reopened','submitted'))
+    THEN RAISE(ABORT, 'You cannot approve a question you created, edited, reopened or submitted') END;
+  SELECT CASE WHEN NOT EXISTS (
+      SELECT 1 FROM staff_departments sd
+      JOIN courses c ON c.department_id = sd.department_id
+      JOIN papers p ON p.course_id = c.id
+      WHERE sd.staff_id = NEW.approved_by AND p.id = NEW.paper_id)
+    THEN RAISE(ABORT, 'This question is outside your departments') END;
+  SELECT CASE WHEN NEW.origin = 'ai' AND NEW.source_confirmed <> 1
+    THEN RAISE(ABORT, 'Confirm that you checked the source of an AI-assisted question') END;
+END;
+
+-- Leaving the approved state wipes the approval
+CREATE TRIGGER IF NOT EXISTS questions_clear_approval
+AFTER UPDATE OF status ON questions
+WHEN OLD.status = 'approved' AND NEW.status <> 'approved'
+BEGIN
+  UPDATE questions SET approved_by = NULL, approved_at = NULL, source_confirmed = 0 WHERE id = NEW.id;
+END;
+
+-- The AI-assisted flag cannot be changed once a question is submitted
+CREATE TRIGGER IF NOT EXISTS questions_lock_origin
+BEFORE UPDATE OF origin ON questions
+WHEN OLD.status <> 'draft' AND NEW.origin IS NOT OLD.origin
+BEGIN SELECT RAISE(ABORT, 'Reopen the question before editing it'); END;
+
+-- A paper is ready for Digital mode only when every active question is approved
+CREATE VIEW IF NOT EXISTS paper_readiness AS
+SELECT p.id AS paper_id,
+       COUNT(q.id) AS total,
+       COALESCE(SUM(q.status = 'approved'), 0) AS approved,
+       CASE WHEN COUNT(q.id) > 0 AND SUM(q.status = 'approved') = COUNT(q.id) THEN 1 ELSE 0 END AS digital_ready
+FROM papers p LEFT JOIN questions q ON q.paper_id = p.id AND q.archived = 0
+GROUP BY p.id;
+`);
+
+db.pragma('user_version = 8');
 
 function logAudit(staffId, action, detail, ip) {
   db.prepare('INSERT INTO audit_log (staff_id, action, detail, ip) VALUES (?, ?, ?, ?)')

@@ -191,3 +191,6 @@ a.btn-light{border:1.5px solid var(--border);background:#fff;color:var(--text)}
 .errlist{margin:6px 0 0;padding-left:20px}
 tr.rowarch{opacity:.55}
 @media(max-width:1000px){.qgrid{grid-template-columns:1fr}.pdfsticky{position:static}.pdfbox .pdfframe{height:60vh}}
+
+.aibox{background:#F5F5FC;border:1.5px solid #cfd0ff;border-radius:10px;padding:12px 14px;margin:12px 0;font-size:13px}
+.aibox strong{display:block;margin-bottom:4px}

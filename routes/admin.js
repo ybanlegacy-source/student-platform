@@ -9,6 +9,7 @@ const {
 } = require('../lib/auth');
 const { navFor } = require('../lib/nav');
 const { canReview, canPublish } = require('../lib/permissions');
+const { queueFor } = require('../lib/question-queue');
 
 const router = express.Router();
 const LOGIN_TOKEN_COOKIE = 'lct';
@@ -94,7 +95,8 @@ router.get('/', requireLogin, (req, res) => {
   const staff = req.staff;
   const data = {
     counts: null, staffCount: null, recent: [],
-    drafts: [], waitingCount: 0, waiting: [], publishCount: 0, toPublish: []
+    drafts: [], waitingCount: 0, waiting: [], publishCount: 0, toPublish: [],
+    qwaiting: 0, qlist: [], qnodept: false
   };
 
   if (staff.role === 'manager') {
@@ -127,6 +129,12 @@ router.get('/', requireLogin, (req, res) => {
     data.toPublish = toPublish.slice(0, 10);
   }
 
+    if (staff.role === 'checker') {
+    const qq = queueFor(staff);
+    data.qwaiting = qq.items.length;
+    data.qlist = qq.items.slice(0, 10);
+    data.qnodept = qq.noDepartments;
+  }
   res.render('admin/home', data);
 });
 
@@ -172,6 +180,7 @@ router.post('/logout', requireLogin, csrfCheck, (req, res) => {
 router.use('/pdf-check', requireLogin, requireRole('reviewer', 'manager'), require('./pdf-check'));
 router.use('/papers', requireLogin, requireRole('uploader', 'manager'), require('./papers'));
 router.use('/catalog', requireLogin, requireRole('uploader', 'manager'), require('./catalog'));
+router.use('/questions', requireLogin, requireRole('checker'), require('./question-check'));
 router.use('/team', requireLogin, requireRole('manager'), require('./team'));
 router.use('/publish', requireLogin, requireRole('reviewer', 'manager'), require('./publish'));
 router.use('/pricing', requireLogin, requireRole('manager'), require('./pricing'));

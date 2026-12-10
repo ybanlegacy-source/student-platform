@@ -253,7 +253,11 @@ function showPaper(req, res, paper, o = {}) {
      FROM paper_events e LEFT JOIN staff s ON s.id = e.staff_id
      WHERE e.paper_id = ? ORDER BY e.id DESC`).all(paper.id);
   res.status(o.status || 200).render('admin/paper', {
-    paper, history, error: o.error || null, saved: !!o.saved,
+        paper, history, error: o.error || null, saved: !!o.saved,
+    qstats: db.prepare(
+      `SELECT COUNT(*) AS total, COALESCE(SUM(status = 'approved'), 0) AS approved,
+              COALESCE(SUM(status = 'needs_check'), 0) AS waiting, COALESCE(SUM(status = 'draft'), 0) AS draft
+       FROM questions WHERE paper_id = ? AND archived = 0`).get(paper.id),
     years: yearList(), semesters: SEMESTERS, sources: SOURCES, maxMb: PDF_MAX_MB
   });
 }

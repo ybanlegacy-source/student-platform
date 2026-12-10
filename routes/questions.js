@@ -68,7 +68,7 @@ const courseTopics = (courseId) => db.prepare(
 /* ---------- form helpers ---------- */
 function emptyForm() {
   return { qtype: 'mcq', body: '', explanation: '', model_answer: '', topic_id: null,
-           source_type: '', source_note: '', correct: null, options: {} };
+           source_type: '', source_note: '', correct: null, options: {}, ai: false };
 }
 
 function formFromQuestion(q, options) {
@@ -78,7 +78,7 @@ function formFromQuestion(q, options) {
   return {
     qtype: q.qtype, body: q.body, explanation: q.explanation || '', model_answer: q.model_answer || '',
     topic_id: q.topic_id, source_type: q.answer_source_type || '', source_note: q.answer_source_note || '',
-    correct, options: o
+    correct, options: o, ai: q.origin === 'ai'
   };
 }
 
@@ -94,7 +94,8 @@ function parseForm(req) {
     source_type: SOURCE_TYPES.includes(b.source_type) ? b.source_type : '',
     source_note: String(b.source_note || '').replace(/\s+/g, ' ').trim(),
     correct: LABELS.includes(b.correct) ? b.correct : null,
-    options: {}
+    options: {},
+    ai: b.ai_assisted === '1'
   };
   LABELS.forEach((l) => { f.options[l] = String(b['opt_' + l] || '').replace(/\s+/g, ' ').trim(); });
   return f;
@@ -165,9 +166,10 @@ function showEditor(req, res, o = {}) {
      FROM question_events e LEFT JOIN staff s ON s.id = e.staff_id
      WHERE e.question_id = ? ORDER BY e.id DESC LIMIT 30`).all(q.id) : [];
   const topicRow = q && q.topic_id ? db.prepare('SELECT name FROM topics WHERE id = ?').get(q.topic_id) : null;
+  const sentBack = q && q.status === 'draft' && history[0] && history[0].action === 'sent_back' ? history[0] : null;
 
   res.status(o.status || 200).render('admin/question', {
-    paper: req.paper, q, form, locked, rendered, history,
+    paper: req.paper, q, form, locked, rendered, history, sentBack,
     topicName: topicRow ? topicRow.name : null,
     topics: courseTopics(req.paper.course_id),
     sources: SOURCE_LABEL, sourceKeys: SOURCE_TYPES, labels: LABELS, qStatus: STATUS,
@@ -177,8 +179,9 @@ function showEditor(req, res, o = {}) {
 
 router.get('/', (req, res) => {
   const rows = db.prepare(
-    `SELECT q.id, q.position, q.qtype, q.body, q.status, q.archived, q.answer_source_type,
-            t.name AS topic_name
+    `SELECT q.id, q.position, q.qtype, q.body, q.status, q.archived, q.origin, q.answer_source_type,
+            t.name AS topic_name,
+            (SELECT action FROM question_events e WHERE e.question_id = q.id ORDER BY e.id DESC LIMIT 1) AS last_action
      FROM questions q LEFT JOIN topics t ON t.id = q.topic_id
      WHERE q.paper_id = ? ORDER BY q.archived, q.position, q.id`
   ).all(req.paper.id);
@@ -220,11 +223,11 @@ router.post('/', receive, csrfCheck, (req, res) => {
     const qid = db.transaction(() => {
       const info = db.prepare(
         `INSERT INTO questions (paper_id, position, qtype, body, figure_path, explanation, model_answer,
-                                topic_id, answer_source_type, answer_source_note, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                                topic_id, answer_source_type, answer_source_note, created_by, origin)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(req.paper.id, pos, f.qtype, f.body, figName, f.explanation || null,
             f.qtype === 'written' ? (f.model_answer || null) : null,
-            f.topic_id, f.source_type || null, f.source_note || null, req.staff.id);
+            f.topic_id, f.source_type || null, f.source_note || null, req.staff.id, f.ai ? 'ai' : 'manual');
       const id = Number(info.lastInsertRowid);
       insertOptions(id, f);
       logQuestionEvent(id, req.staff.id, 'created', null);
@@ -273,6 +276,7 @@ router.post('/:qid', receive, csrfCheck, (req, res) => {
     ? LABELS.filter((l) => f.options[l]).map((l) => `${l}:${f.options[l]}:${f.correct === l ? 1 : 0}`).join('|') : '';
   const removeFig = !!req.body.remove_figure && !fig.buf;
   const newModel = f.qtype === 'written' ? f.model_answer : '';
+  const newOrigin = f.ai ? 'ai' : 'manual';
 
   const changes = [];
   if (f.qtype !== q.qtype) changes.push('type');
@@ -282,6 +286,7 @@ router.post('/:qid', receive, csrfCheck, (req, res) => {
   if (newModel !== (q.model_answer || '')) changes.push('model answer');
   if ((f.topic_id || null) !== (q.topic_id || null)) changes.push('topic');
   if (f.source_type !== (q.answer_source_type || '') || f.source_note !== (q.answer_source_note || '')) changes.push('answer source');
+  if (newOrigin !== q.origin) changes.push('AI-assisted flag');
   if (fig.buf || (removeFig && q.figure_path)) changes.push('figure');
   if (changes.length === 0) return res.redirect(`${base(req)}/${q.id}`);
 
@@ -291,10 +296,11 @@ router.post('/:qid', receive, csrfCheck, (req, res) => {
     db.transaction(() => {
       const r = db.prepare(
         `UPDATE questions SET qtype = ?, body = ?, figure_path = ?, explanation = ?, model_answer = ?,
-                topic_id = ?, answer_source_type = ?, answer_source_note = ?, updated_at = datetime('now')
+                topic_id = ?, answer_source_type = ?, answer_source_note = ?, origin = ?,
+                updated_at = datetime('now')
          WHERE id = ? AND status = 'draft' AND archived = 0`
       ).run(f.qtype, f.body, figurePath, f.explanation || null, newModel || null,
-            f.topic_id, f.source_type || null, f.source_note || null, q.id);
+            f.topic_id, f.source_type || null, f.source_note || null, newOrigin, q.id);
       if (r.changes !== 1) throw new Error('This question changed. Reload the page.');
       db.prepare('DELETE FROM question_options WHERE question_id = ?').run(q.id);
       insertOptions(q.id, f);

@@ -37,8 +37,11 @@
       <td style="white-space:normal;min-width:240px"><%= snippet(r.body) %></td>
       <td><%= r.topic_name || '—' %></td>
       <td>
-        <% if (r.archived) { %><span class="tag gray">Archived</span>
-        <% } else { %><span class="tag <%= qStatus[r.status][1] %>"><%= qStatus[r.status][0] %></span><% } %>
+               <% if (r.archived) { %><span class="tag gray">Archived</span>
+        <% } else { %><span class="tag <%= qStatus[r.status][1] %>"><%= qStatus[r.status][0] %></span>
+          <% if (r.status === 'draft' && r.last_action === 'sent_back') { %><span class="tag warn">Sent back</span><% } %>
+          <% if (r.origin === 'ai') { %><span class="tag indigo">AI</span><% } %>
+        <% } %>
       </td>
       <td>
         <div class="actions-cell">

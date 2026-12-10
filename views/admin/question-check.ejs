@@ -1,0 +1,41 @@
+<%- include('partials/header', { title: 'Question Check', active: 'questions' }) %>
+<%
+  var snippet = function (s) { s = String(s).replace(/\s+/g, ' ').trim(); return s.length > 100 ? s.slice(0, 100) + '…' : s; };
+%>
+<div class="pagehead">
+  <div class="eyebrow">Review</div>
+  <h1>Question Check</h1>
+  <div class="sub">Confirm each question and its answer is correct for the course before students can see it.</div>
+</div>
+
+<% if (error) { %><p class="flash error" role="alert"><%= error %></p><% } %>
+<% if (done) { %><p class="flash ok"><%= done %></p><% } %>
+
+<% if (noDepartments) { %>
+  <p class="flash error">You have no departments assigned, so you cannot see any questions. Ask a Manager to assign your departments in Team.</p>
+<% } else if (items.length === 0) { %>
+  <p class="empty">Nothing waiting for you.</p>
+<% } else { %>
+<div class="table-wrap"><table>
+  <thead><tr><th>Paper</th><th>Q</th><th>Question</th><th>Type</th><th>Topic</th><th>Waiting since (UTC)</th><th></th></tr></thead>
+  <tbody>
+  <% items.forEach(function (i) { %>
+    <tr>
+      <td><strong><%= i.code %> – <%= i.ptype === 'ca' ? 'CA' : 'Exam' %> <%= fmtYear(i.year) %></strong></td>
+      <td><%= i.num %></td>
+      <td style="white-space:normal;min-width:240px"><%= snippet(i.body) %>
+        <% if (i.origin === 'ai') { %><span class="tag indigo">AI-assisted</span><% } %></td>
+      <td><%= i.qtype === 'mcq' ? 'Multiple choice' : 'Written' %></td>
+      <td><%= i.topic_name || '—' %></td>
+      <td><%= i.updated_at %></td>
+      <td><a class="btn" href="/admin/questions/<%= i.id %>">Check</a></td>
+    </tr>
+  <% }); %>
+  </tbody>
+</table></div>
+<% } %>
+
+<% if (hidden > 0) { %>
+  <p class="hint" style="margin-top:14px"><%= hidden %> other question<%= hidden === 1 ? ' is' : 's are' %> waiting, but you created, edited or submitted <%= hidden === 1 ? 'it' : 'them' %>, so another checker must check <%= hidden === 1 ? 'it' : 'them' %>.</p>
+<% } %>
+<%- include('partials/footer') %>
