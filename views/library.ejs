@@ -26,6 +26,38 @@
         <h1 class="results-title">Your purchased documents</h1>
       </div>
 
+      <% if (insights.show) { %>
+      <section class="brain">
+        <div class="brain-head"><span class="brain-dot"></span>What I've noticed about you</div>
+        <% if (!insights.ready) { %>
+          <p class="brain-intro">Answer <%= insights.needed %> questions in Digital practice and I'll start showing you what I notice.</p>
+          <div class="brain-bar"><div style="width:<%= Math.min(100, Math.round(100 * insights.answered / insights.needed)) %>%"></div></div>
+          <p class="brain-small"><%= Math.min(insights.answered, insights.needed) %> of <%= insights.needed %> answered</p>
+        <% } else { %>
+          <ul class="brain-list">
+            <% insights.items.forEach(function (it) { %>
+            <li>
+              <p><%= it.text %></p>
+              <% if (it.evidence.length) { %>
+              <details><summary>Why do you say this?</summary>
+                <p class="brain-small">Based on <%= it.evidence.length %> answer<%= it.evidence.length === 1 ? '' : 's' %>: <%= it.evidence.slice(0, 10).join(', ') %><%= it.evidence.length > 10 ? ' and ' + (it.evidence.length - 10) + ' more' : '' %></p>
+              </details>
+              <% } %>
+            </li>
+            <% }); %>
+          </ul>
+          <% if (insights.review) { %>
+          <form method="post" action="/practice/<%= insights.review.paperId %>/start" class="brain-action">
+            <input type="hidden" name="_csrf" value="<%= studentCsrf %>">
+            <input type="hidden" name="mode" value="review">
+            <button class="btn btn-accent" type="submit">Review <%= insights.review.count %> question<%= insights.review.count === 1 ? '' : 's' %> (about <%= insights.review.minutes %> min)</button>
+            <span class="brain-small">from <%= insights.review.code %></span>
+          </form>
+          <% } %>
+        <% } %>
+      </section>
+      <% } %>
+
       <div id="subject-filters" class="subject-filters"></div>
 
       <div id="library-list" class="results-list"></div>
@@ -47,7 +79,6 @@
     <div class="payment-modal study-modal">
       <button class="payment-close" id="study-close">&times;</button>
 
-      <!-- Step 1: choose a study mode -->
       <div id="mode-step">
         <div class="eyebrow">How do you want to study?</div>
         <h2 class="payment-title" id="study-course-title">Course title</h2>
@@ -55,11 +86,11 @@
 
         <div class="study-modes">
 
-          <div class="study-mode disabled">
+          <div class="study-mode disabled" id="digital-mode-btn">
             <div class="study-mode-icon">📱</div>
             <span class="study-mode-name">Digital</span>
             <span class="study-mode-desc">Practice directly on your device</span>
-            <span class="study-mode-tag">Coming soon</span>
+            <span class="study-mode-tag" id="digital-tag">Coming soon</span>
           </div>
 
           <div class="study-mode active" id="paper-mode-btn">
@@ -78,7 +109,6 @@
         </div>
       </div>
 
-      <!-- Step 2: paper mode -->
       <div id="paper-step" style="display:none;">
         <button class="paper-back" id="paper-back">&larr; Back</button>
         <div class="eyebrow">Paper mode</div>
@@ -94,7 +124,6 @@
 
 <script type="application/json" id="library-data"><%- JSON.stringify(items).replace(/</g, '\\u003c') %></script>
 <script>
-  // The old browser-only library held test data. It is no longer used.
   try { localStorage.removeItem('myLibrary'); } catch (e) {}
 
   const libraryList = document.getElementById('library-list');
@@ -104,6 +133,8 @@
   const studyCloseBtn = document.getElementById('study-close');
   const studyCourseTitle = document.getElementById('study-course-title');
   const paperModeBtn = document.getElementById('paper-mode-btn');
+  const digitalBtn = document.getElementById('digital-mode-btn');
+  const digitalTag = document.getElementById('digital-tag');
 
   const items = JSON.parse(document.getElementById('library-data').textContent);
   let activeSubject = 'All';
@@ -204,6 +235,9 @@
   function openStudyModal(item){
     currentItem = item;
     studyCourseTitle.textContent = `${item.code} — ${item.title}`;
+    digitalBtn.classList.toggle('disabled', !item.digital);
+    digitalBtn.classList.toggle('active', !!item.digital);
+    digitalTag.style.display = item.digital ? 'none' : '';
     showStep('mode');
     studyOverlay.style.display = 'flex';
   }
@@ -211,6 +245,10 @@
   function closeStudyModal(){
     studyOverlay.style.display = 'none';
   }
+
+  digitalBtn.addEventListener('click', () => {
+    if (currentItem && currentItem.digital) window.location.href = '/practice/' + currentItem.id;
+  });
 
   paperModeBtn.addEventListener('click', () => {
     paperCourseTitle.textContent = `${currentItem.code} — ${currentItem.title}`;

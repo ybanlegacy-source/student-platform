@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Settings — Student Past Questions Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+
+<div class="app-layout">
+
+  <%- include('partials/sidebar', { active: 'settings' }) %>
+
+  <main class="app-main">
+
+    <%- include('partials/topbar', { showSearch: false }) %>
+
+    <div class="results-page">
+
+      <div class="results-header">
+        <div class="eyebrow">Account</div>
+        <h1 class="results-title">Settings and privacy</h1>
+      </div>
+
+      <% if (error) { %><p class="form-msg error" role="alert"><%= error %></p><% } %>
+
+      <section class="set-card">
+        <h2 class="pr-h2">Your account</h2>
+        <dl class="set-facts">
+          <dt>Name</dt><dd><%= acct.name %></dd>
+          <dt>Email</dt><dd><%= acct.email || '—' %></dd>
+          <dt>Phone</dt><dd><%= acct.phone || '—' %></dd>
+          <dt>Joined</dt><dd><%= acct.created_at %> UTC</dd>
+          <dt>Privacy Notice</dt><dd><%= acct.consent_version ? 'Accepted (' + acct.consent_version + ')' : 'No record' %> · <a href="/privacy">Read it</a></dd>
+        </dl>
+        <p><a href="/payments">Payment history</a></p>
+      </section>
+
+      <section class="set-card">
+        <h2 class="pr-h2">Your data</h2>
+        <p class="pr-small">Download a copy of everything we hold about you: account, purchases, payments, and your practice answers.</p>
+        <a class="btn btn-primary" href="/settings/export">Download my data</a>
+      </section>
+
+      <section class="set-card danger">
+        <h2 class="pr-h2">Delete my account and learning history</h2>
+        <p class="pr-small">This erases your practice history and anonymizes your account. You will lose access to the papers you bought, with no refund. Payment records are kept as the law requires. PDFs you already downloaded keep the account ID printed on them. This cannot be undone.</p>
+        <form method="post" action="/settings/delete" onsubmit="return confirm('Delete your account and learning history? This cannot be undone.')">
+          <input type="hidden" name="_csrf" value="<%= studentCsrf %>">
+          <div class="filter-group auth-form">
+            <label for="confirm">Type DELETE to confirm</label>
+            <input id="confirm" name="confirm" type="text" autocomplete="off" required>
+          </div>
+          <div class="filter-group auth-form">
+            <label for="password">Your password</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" maxlength="200" required>
+          </div>
+          <button type="submit" class="btn btn-danger">Delete my account</button>
+        </form>
+      </section>
+
+    </div>
+
+  </main>
+
+</div>
+
+</body>
+</html>

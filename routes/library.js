@@ -4,20 +4,33 @@ const path = require('path');
 const { db, logAudit, PRIVATE_DIR } = require('../db');
 const { requireStudent } = require('../lib/student-auth');
 const { stampPdf } = require('../lib/stamp');
+const { insightsFor } = require('../lib/insights');
 
 const router = express.Router();
 
 router.get('/library', requireStudent, (req, res) => {
   const rows = db.prepare(
     `SELECT pu.paper_id AS id, c.code, c.title, p.type, p.year, p.semester, d.name AS subject,
-            (p.status = 'published' AND p.archived = 0) AS available
+            (p.status = 'published' AND p.archived = 0) AS available,
+            COALESCE(pr.digital_ready, 0) AS digital_ready
      FROM purchases pu
      JOIN papers p ON p.id = pu.paper_id
      JOIN courses c ON c.id = p.course_id
      JOIN departments d ON d.id = c.department_id
+     LEFT JOIN paper_readiness pr ON pr.paper_id = p.id
      WHERE pu.student_id = ?
      ORDER BY pu.created_at DESC, pu.id DESC`
   ).all(req.student.id);
+
+  const items = rows.map((r) => ({
+    id: r.id, code: r.code, title: r.title, type: r.type,
+    year: `${r.year}/${r.year + 1}`,
+    semester: r.semester === 1 ? 'First Semester' : 'Second Semester',
+    subject: r.subject, available: !!r.available,
+    digital: !!r.available && r.digital_ready === 1
+  }));
+  res.render('library', { items, insights: insightsFor(req.student.id) });
+});
 
   const items = rows.map((r) => ({
     id: r.id, code: r.code, title: r.title, type: r.type,

@@ -31,6 +31,8 @@ app.use(require('./routes/student'));
 app.use(require('./routes/account'));
 app.use(require('./routes/library'));
 app.use(require('./routes/checkout'));
+app.use(require('./routes/practice'));
+app.use(require('./routes/settings'));
 
 app.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);

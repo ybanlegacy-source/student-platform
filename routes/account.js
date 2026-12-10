@@ -4,6 +4,7 @@ const { hashPassword, verifyPassword, validatePassword } = require('../lib/passw
 const { normalizeIdentifier } = require('../lib/auth');
 const S = require('../lib/student-auth');
 const { sendResetEmail } = require('../lib/mail');
+const { CONSENT_VERSION } = require('../config');
 
 const router = express.Router();
 const form = express.urlencoded({ extended: false, limit: '20kb' });
@@ -49,6 +50,7 @@ router.post('/signup', noStore, form, (req, res) => {
 
   if (values.name.length < 2 || values.name.length > 100) return fail('Enter your full name.');
   if (!values.email && !values.phone) return fail('Enter an email or a phone number.');
+  if (b.consent !== '1') return fail('Please read the Privacy Notice and tick the box to continue.');
 
   let email = null;
   let phone = null;
@@ -70,9 +72,10 @@ router.post('/signup', noStore, form, (req, res) => {
 
   let id;
   try {
-    id = Number(db.prepare(
-      'INSERT INTO students (name, email, phone, password_hash) VALUES (?, ?, ?, ?)'
-    ).run(values.name, email, phone, hashPassword(pw)).lastInsertRowid);
+        id = Number(db.prepare(
+      `INSERT INTO students (name, email, phone, password_hash, consent_version, consent_at)
+       VALUES (?, ?, ?, ?, ?, datetime('now'))`
+    ).run(values.name, email, phone, hashPassword(pw), CONSENT_VERSION).lastInsertRowid);
   } catch (e) {
     const m = String(e.message);
     if (m.includes('students.email')) return fail('That email already has an account. Log in instead.');

@@ -1,0 +1,93 @@
+<%
+  var typeLabel = sess.ptype === 'ca' ? 'CA' : 'Exam';
+  var dur = function (s) { s = Math.round(s); return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'; };
+  var label = { strong: 'Strong', weak: 'Needs work', ok: 'Getting there', thin: 'Not enough data yet' };
+%>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Results — Student Past Questions Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body class="pr-body">
+<div class="pr-wrap">
+  <header class="pr-top">
+    <a href="/library" class="pr-exit">← Library</a>
+    <div class="pr-title"><%= sess.code %> · <%= typeLabel %> <%= yearLabel %></div>
+    <span></span>
+  </header>
+
+  <main class="pr-card">
+    <div class="eyebrow">Practice complete</div>
+    <h1 class="pr-h1">Here's how it went</h1>
+
+    <div class="pr-stats">
+      <div class="pr-stat"><span class="pr-stat-n"><%= r.mcqTotal ? r.correct + ' / ' + r.mcqTotal : '—' %></span><span class="pr-small">Multiple choice correct</span></div>
+      <div class="pr-stat"><span class="pr-stat-n"><%= r.accuracy === null ? '—' : r.accuracy + '%' %></span><span class="pr-small">Accuracy</span></div>
+      <div class="pr-stat"><span class="pr-stat-n"><%= dur(r.totalSeconds) %></span><span class="pr-small">Time</span></div>
+      <div class="pr-stat"><span class="pr-stat-n"><%= dur(r.avgSeconds) %></span><span class="pr-small">Per question</span></div>
+    </div>
+
+    <% if (r.mcqTotal > 0) { %>
+    <h2 class="pr-h2">How sure you were</h2>
+    <div class="pr-groups">
+      <div class="pr-group"><strong><%= r.groups.solid %></strong><span>Right and sure</span></div>
+      <div class="pr-group"><strong><%= r.groups.unsure_right %></strong><span>Right but unsure</span></div>
+      <div class="pr-group warn"><strong><%= r.groups.sure_wrong %></strong><span>Sure but wrong</span></div>
+      <div class="pr-group"><strong><%= r.groups.gap %></strong><span>Known gaps</span></div>
+    </div>
+    <% if (r.groups.sure_wrong > 0) { %>
+      <p class="pr-note">"Sure but wrong" answers are the ones to fix first. They are the mistakes you'd repeat in an exam without noticing.</p>
+    <% } %>
+    <% } %>
+
+    <% if (r.written.total > 0) { %>
+    <h2 class="pr-h2">Written questions (your own rating)</h2>
+    <p class="pr-small">Got it: <%= r.written.got_it %> · Partly: <%= r.written.partly %> · Missed: <%= r.written.missed %>. These are not counted in your score.</p>
+    <% } %>
+
+    <% if (r.topics.length > 0) { %>
+    <h2 class="pr-h2">By topic</h2>
+    <div class="table-wrap pr-table"><table>
+      <thead><tr><th>Topic</th><th>Answered</th><th>Correct</th><th>Accuracy</th><th></th></tr></thead>
+      <tbody>
+        <% r.topics.forEach(function (t) { %>
+        <tr>
+          <td><strong><%= t.name %></strong></td>
+          <td><%= t.n %></td>
+          <td><%= t.correct %></td>
+          <td><%= t.accuracy %>%</td>
+          <td><span class="pr-tag <%= t.label %>"><%= label[t.label] %></span></td>
+        </tr>
+        <% }); %>
+      </tbody>
+    </table></div>
+    <p class="pr-small">A topic only gets a label after at least 3 answers.</p>
+    <% } %>
+
+    <p class="pr-note">This is practice feedback. It is not an official grade and can't predict your exam result.</p>
+
+    <div class="pr-actions">
+      <% if (reviewCount > 0) { %>
+      <form method="post" action="/practice/<%= sess.paper_id %>/start">
+        <input type="hidden" name="_csrf" value="<%= studentCsrf %>">
+        <input type="hidden" name="mode" value="review">
+        <button class="btn btn-accent" type="submit">Practise my weak spots (<%= reviewCount %>)</button>
+      </form>
+      <% } %>
+      <form method="post" action="/practice/s/<%= sess.id %>/again">
+        <input type="hidden" name="_csrf" value="<%= studentCsrf %>">
+        <button class="btn btn-primary" type="submit">Retake this set</button>
+      </form>
+      <a class="btn-text" href="/practice/<%= sess.paper_id %>">New practice</a>
+      <a class="btn-text" href="/library">Back to Library</a>
+    </div>
+  </main>
+</div>
+</body>
+</html>

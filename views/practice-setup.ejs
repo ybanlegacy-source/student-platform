@@ -1,0 +1,97 @@
+<%
+  var typeLabel = paper.type === 'ca' ? 'CA' : 'Exam';
+  var semLabel = paper.semester === 1 ? 'First Semester' : 'Second Semester';
+  var reviewOn = finished > 0 && reviewCount > 0;
+%>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Digital practice — Student Past Questions Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body class="pr-body">
+<div class="pr-wrap">
+  <header class="pr-top">
+    <a href="/library" class="pr-exit">← Library</a>
+    <div class="pr-title"><%= paper.code %> · <%= typeLabel %> <%= yearLabel %></div>
+    <span></span>
+  </header>
+
+  <main class="pr-card">
+    <div class="eyebrow">Digital practice</div>
+    <h1 class="pr-h1">Set up your practice</h1>
+    <p class="sub"><%= paper.title %> · <%= semLabel %></p>
+
+    <% if (error) { %><p class="form-msg error" role="alert"><%= error %></p><% } %>
+
+    <% if (active) { %>
+    <div class="pr-resume">
+      <div><strong>You have an unfinished session</strong><br><span class="pr-small"><%= active.answered %> of <%= active.total %> answered</span></div>
+      <a class="btn btn-primary" href="/practice/s/<%= active.id %>">Resume</a>
+    </div>
+    <p class="pr-small">Or start a new one below. That closes the unfinished session.</p>
+    <% } %>
+
+    <form method="post" action="/practice/<%= paper.id %>/start">
+      <input type="hidden" name="_csrf" value="<%= studentCsrf %>">
+
+      <fieldset class="pr-fs">
+        <legend>What do you want to practise?</legend>
+
+        <label class="pr-choice">
+          <input type="radio" name="mode" value="all" checked>
+          <span><strong>All questions</strong><small><%= paper.total %> questions in this paper</small></span>
+        </label>
+
+        <label class="pr-choice <%= topics.length ? '' : 'off' %>">
+          <input type="radio" name="mode" value="topics" <%= topics.length ? '' : 'disabled' %>>
+          <span><strong>Choose topics</strong><small><%= topics.length ? 'Pick the areas you want to work on' : 'No topics are set for this paper yet' %></small></span>
+        </label>
+        <div id="topic-list" class="pr-topics" hidden>
+          <% topics.forEach(function (t) { %>
+            <label class="pr-topic-opt"><input type="checkbox" name="topic_ids" value="<%= t.id %>"> <%= t.name %> <span class="pr-small">(<%= t.n %>)</span></label>
+          <% }); %>
+        </div>
+
+        <label class="pr-choice <%= reviewOn ? '' : 'off' %>">
+          <input type="radio" name="mode" value="review" <%= reviewOn ? '' : 'disabled' %>>
+          <span><strong>My weak spots</strong>
+            <small><%= finished === 0 ? 'Unlocks after you finish your first session' : (reviewCount === 0 ? 'Nothing to review right now. Nice.' : reviewCount + ' question' + (reviewCount === 1 ? '' : 's') + ' to revisit') %></small></span>
+        </label>
+      </fieldset>
+
+      <fieldset class="pr-fs">
+        <legend>How many questions?</legend>
+        <div class="pr-counts">
+          <% [10, 20, 30].forEach(function (n) { if (n < paper.total) { %>
+            <label class="pr-pill"><input type="radio" name="count" value="<%= n %>"> <%= n %></label>
+          <% } }); %>
+          <label class="pr-pill"><input type="radio" name="count" value="all" checked> All</label>
+        </div>
+      </fieldset>
+
+      <label class="pr-timer-opt"><input type="checkbox" name="timed" value="1"> Show a timer (it counts up and never stops you)</label>
+
+      <button type="submit" class="btn btn-primary pr-start">Start practising</button>
+      <p class="pr-small">Your progress is saved as you go. Your score is for practice only.</p>
+    </form>
+  </main>
+</div>
+<script>
+  (function () {
+    var list = document.getElementById('topic-list');
+    function sync() {
+      var m = document.querySelector('input[name="mode"]:checked');
+      list.hidden = !(m && m.value === 'topics');
+    }
+    document.querySelectorAll('input[name="mode"]').forEach(function (r) { r.addEventListener('change', sync); });
+    sync();
+  })();
+</script>
+</body>
+</html>

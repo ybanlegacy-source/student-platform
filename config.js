@@ -10,5 +10,10 @@ module.exports = {
   PRICE_MAX: 2000,
   STUDENT_SESSION_DAYS: 30,
   RESET_MINUTES: 30,
-  FIGURE_MAX_MB: 2
+  FIGURE_MAX_MB: 2,
+  CONSENT_VERSION: '2026-12-v1',
+  INSIGHT_MIN_ANSWERS: 10,
+  TOPIC_MIN_ANSWERS: 3,
+  BUSINESS_NAME: '[Your business name]',
+  PRIVACY_CONTACT: '[add your contact email]'
 };

@@ -469,7 +469,88 @@ FROM papers p LEFT JOIN questions q ON q.paper_id = p.id AND q.archived = 0
 GROUP BY p.id;
 `);
 
-db.pragma('user_version = 8');
+{
+  const cols = db.pragma('table_info(students)').map((c) => c.name);
+  if (!cols.includes('consent_version')) db.exec('ALTER TABLE students ADD COLUMN consent_version TEXT');
+  if (!cols.includes('consent_at')) db.exec('ALTER TABLE students ADD COLUMN consent_at TEXT');
+}
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS practice_sessions (
+  id INTEGER PRIMARY KEY,
+  student_id INTEGER NOT NULL REFERENCES students(id),
+  paper_id INTEGER NOT NULL REFERENCES papers(id),
+  timed INTEGER NOT NULL DEFAULT 0 CHECK (timed IN (0,1)),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','finished','abandoned')),
+  started_at TEXT NOT NULL DEFAULT (datetime('now')),
+  finished_at TEXT,
+  elapsed_seconds INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_student_paper ON practice_sessions(student_id, paper_id);
+
+CREATE TABLE IF NOT EXISTS session_questions (
+  session_id INTEGER NOT NULL REFERENCES practice_sessions(id),
+  position INTEGER NOT NULL CHECK (position > 0),
+  question_id INTEGER NOT NULL REFERENCES questions(id),
+  PRIMARY KEY (session_id, position),
+  UNIQUE (session_id, question_id)
+);
+
+-- One row per answer. Typed text of written answers is never stored.
+CREATE TABLE IF NOT EXISTS attempts (
+  id INTEGER PRIMARY KEY,
+  student_id INTEGER NOT NULL REFERENCES students(id),
+  session_id INTEGER NOT NULL REFERENCES practice_sessions(id),
+  question_id INTEGER NOT NULL REFERENCES questions(id),
+  qtype TEXT NOT NULL CHECK (qtype IN ('mcq','written')),
+  chosen_label TEXT,
+  is_correct INTEGER CHECK (is_correct IN (0,1)),
+  confidence TEXT CHECK (confidence IN ('sure','unsure','guess')),
+  self_rating TEXT CHECK (self_rating IN ('got_it','partly','missed')),
+  seconds INTEGER NOT NULL DEFAULT 0 CHECK (seconds >= 0),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (session_id, question_id),
+  CHECK (
+    (qtype = 'mcq' AND chosen_label IS NOT NULL AND is_correct IS NOT NULL AND confidence IS NOT NULL AND self_rating IS NULL)
+    OR
+    (qtype = 'written' AND self_rating IS NOT NULL AND chosen_label IS NULL AND is_correct IS NULL AND confidence IS NULL)
+  )
+);
+CREATE INDEX IF NOT EXISTS idx_attempts_student ON attempts(student_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_attempts_question ON attempts(student_id, question_id);
+
+CREATE TABLE IF NOT EXISTS question_reports (
+  id INTEGER PRIMARY KEY,
+  question_id INTEGER NOT NULL REFERENCES questions(id),
+  student_id INTEGER NOT NULL REFERENCES students(id),
+  category TEXT NOT NULL CHECK (category IN ('wrong_answer','unclear','typo','figure','other')),
+  note TEXT,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','dismissed','actioned')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_report_open ON question_reports(question_id, student_id) WHERE status = 'open';
+
+-- A student can only practise a paper they own
+CREATE TRIGGER IF NOT EXISTS sessions_need_purchase BEFORE INSERT ON practice_sessions
+WHEN NOT EXISTS (SELECT 1 FROM purchases WHERE student_id = NEW.student_id AND paper_id = NEW.paper_id)
+BEGIN SELECT RAISE(ABORT, 'You do not own this paper'); END;
+
+-- Only approved questions of that paper can enter a session
+CREATE TRIGGER IF NOT EXISTS session_questions_approved BEFORE INSERT ON session_questions
+WHEN NOT EXISTS (
+  SELECT 1 FROM questions q JOIN practice_sessions s ON s.id = NEW.session_id
+  WHERE q.id = NEW.question_id AND q.paper_id = s.paper_id AND q.status = 'approved' AND q.archived = 0)
+BEGIN SELECT RAISE(ABORT, 'That question cannot be used in this session'); END;
+
+-- An answer must belong to the student's own session and one of its questions
+CREATE TRIGGER IF NOT EXISTS attempts_must_match_session BEFORE INSERT ON attempts
+WHEN NOT EXISTS (
+  SELECT 1 FROM session_questions sq JOIN practice_sessions s ON s.id = sq.session_id
+  WHERE sq.session_id = NEW.session_id AND sq.question_id = NEW.question_id AND s.student_id = NEW.student_id)
+BEGIN SELECT RAISE(ABORT, 'That question is not part of this session'); END;
+`);
+
+db.pragma('user_version = 9');
 
 function logAudit(staffId, action, detail, ip) {
   db.prepare('INSERT INTO audit_log (staff_id, action, detail, ip) VALUES (?, ?, ?, ?)')

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practice — Student Past Questions Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body class="pr-body">
+<div class="pr-wrap">
+
+  <header class="pr-top">
+    <a href="/library" class="pr-exit" onclick="return confirm('Leave this practice? Your progress so far is saved.')">✕ Exit</a>
+    <div class="pr-title"><%= sess.code %> · <%= sess.ptype === 'ca' ? 'CA' : 'Exam' %> <%= yearLabel %></div>
+    <% if (sess.timed) { %><div class="pr-timer" id="timer">00:00</div><% } else { %><span></span><% } %>
+  </header>
+
+  <div class="pr-progress" role="progressbar" aria-valuenow="<%= answered %>" aria-valuemin="0" aria-valuemax="<%= total %>"><div style="width:<%= pct %>%"></div></div>
+  <p class="pr-count">Question <%= answered + 1 %> of <%= total %><% if (topicName) { %> · <span class="pr-topic"><%= topicName %></span><% } %></p>
+
+  <main class="pr-card">
+    <div class="rendered pr-q"><%- q.bodyHtml %></div>
+    <% if (q.hasFigure) { %><img class="qfigure" src="/practice/s/<%= sess.id %>/figure/<%= q.id %>" alt="Figure for this question"><% } %>
+
+    <% if (q.qtype === 'mcq') { %>
+      <div class="pr-opts" id="opts">
+        <% q.options.forEach(function (o) { %>
+          <button type="button" class="pr-opt" data-label="<%= o.label %>"><span class="pr-let"><%= o.label %></span><span class="rendered"><%- o.html %></span></button>
+        <% }); %>
+      </div>
+      <div class="pr-conf" id="conf" hidden>
+        <p>How sure are you? Tap one to lock in your answer.</p>
+        <div class="pr-conf-row">
+          <button type="button" class="pr-conf-btn" data-conf="sure">Sure</button>
+          <button type="button" class="pr-conf-btn" data-conf="unsure">Not sure</button>
+          <button type="button" class="pr-conf-btn" data-conf="guess">Guessing</button>
+        </div>
+      </div>
+    <% } else { %>
+      <label class="pr-wlabel" for="draft">Write your answer here. It stays on your device and isn't saved.</label>
+      <textarea id="draft" class="pr-draft" rows="6"></textarea>
+      <button type="button" class="btn btn-primary" id="reveal">Show model answer</button>
+      <div id="model" hidden></div>
+      <div class="pr-rate" id="rate" hidden>
+        <p>Compare with the model answer. How did you do?</p>
+        <div class="pr-conf-row">
+          <button type="button" class="pr-conf-btn" data-rating="got_it">I got it</button>
+          <button type="button" class="pr-conf-btn" data-rating="partly">Partly</button>
+          <button type="button" class="pr-conf-btn" data-rating="missed">I missed it</button>
+        </div>
+      </div>
+    <% } %>
+
+    <p class="form-msg error" id="err" role="alert" hidden></p>
+    <div id="feedback"></div>
+
+    <details class="pr-report">
+      <summary>Report an error</summary>
+      <select id="rp-cat">
+        <option value="wrong_answer">The marked answer looks wrong</option>
+        <option value="unclear">The question is unclear</option>
+        <option value="typo">There is a typing mistake</option>
+        <option value="figure">A figure or formula is wrong</option>
+        <option value="other">Something else</option>
+      </select>
+      <textarea id="rp-note" maxlength="300" placeholder="Optional: tell us what is wrong"></textarea>
+      <button type="button" class="btn btn-primary" id="rp-send">Send report</button>
+      <p class="pr-small" id="rp-msg"></p>
+    </details>
+  </main>
+</div>
+
+<script>
+(function () {
+  var Q = <%- JSON.stringify({ id: q.id, qtype: q.qtype }) %>;
+  var SID = <%- JSON.stringify(sess.id) %>;
+  var CSRF = <%- JSON.stringify(studentCsrf) %>;
+  var ELAPSED0 = <%- JSON.stringify(elapsed) %>;
+  var TIMED = <%- JSON.stringify(!!sess.timed) %>;
+  var IS_LAST = <%- JSON.stringify(isLast) %>;
+  var started = Date.now();
+  var locked = false;
+
+  function $(id) { return document.getElementById(id); }
+  function secs() { return Math.round((Date.now() - started) / 1000); }
+  function showErr(m) { var e = $('err'); e.textContent = m || ''; e.hidden = !m; }
+
+  if (TIMED) {
+    var t = $('timer');
+    setInterval(function () {
+      var s = ELAPSED0 + secs();
+      t.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    }, 1000);
+  }
+
+  function post(path, body) {
+    return fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF },
+      body: JSON.stringify(body)
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, d: d }; });
+    });
+  }
+  function base(p) { return '/practice/s/' + SID + p; }
+
+  function nextLink() {
+    var a = document.createElement('a');
+    a.className = 'btn btn-primary pr-next';
+    a.href = '/practice/s/' + SID;
+    a.textContent = IS_LAST ? 'See results' : 'Next question';
+    $('feedback').appendChild(a);
+    a.focus();
+  }
+
+  function explanationBox(html) {
+    if (!html) return '';
+    return '<div class="pr-expl"><span class="pr-expl-label">Reviewed explanation</span><div class="rendered">' + html + '</div></div>';
+  }
+
+  if (Q.qtype === 'mcq') {
+    var opts = document.querySelectorAll('.pr-opt');
+    var conf = $('conf');
+    var confBtns = conf.querySelectorAll('.pr-conf-btn');
+    var chosen = null;
+
+    opts.forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (locked) return;
+        chosen = b.dataset.label;
+        opts.forEach(function (x) { x.classList.toggle('selected', x === b); });
+        conf.hidden = false;
+      });
+    });
+
+    confBtns.forEach(function (c) {
+      c.addEventListener('click', function () {
+        if (!chosen || locked) return;
+        locked = true; showErr('');
+        confBtns.forEach(function (x) { x.disabled = true; });
+        post(base('/answer'), { question_id: Q.id, label: chosen, confidence: c.dataset.conf, seconds: secs() })
+          .then(function (res) {
+            if (!res.ok) {
+              if (res.status === 401) { window.location.href = '/login?next=' + encodeURIComponent(location.pathname); return; }
+              locked = false; confBtns.forEach(function (x) { x.disabled = false; });
+              showErr(res.d.error || 'Something went wrong. Please try again.');
+              return;
+            }
+            var d = res.d;
+            conf.hidden = true;
+            opts.forEach(function (x) {
+              x.disabled = true;
+              if (x.dataset.label === d.correct_label) x.classList.add('right');
+              if (x.dataset.label === d.chosen && !d.correct) x.classList.add('wrong');
+            });
+            var fb = $('feedback');
+            fb.innerHTML = '<div class="pr-fb ' + (d.correct ? 'right' : 'wrong') + '">' +
+              (d.correct ? 'Correct.' : 'Not quite. The correct answer is ' + d.correct_label + '.') + '</div>' + explanationBox(d.explanation);
+            nextLink();
+          })
+          .catch(function () {
+            locked = false; confBtns.forEach(function (x) { x.disabled = false; });
+            showErr('Network problem. Check your connection and tap again.');
+          });
+      });
+    });
+  } else {
+    $('reveal').addEventListener('click', function () {
+      var btn = this; btn.disabled = true; showErr('');
+      post(base('/reveal'), { question_id: Q.id }).then(function (res) {
+        if (!res.ok) { btn.disabled = false; showErr(res.d.error || 'Something went wrong. Please try again.'); return; }
+        var m = $('model');
+        m.innerHTML = '<div class="pr-expl"><span class="pr-expl-label">Model answer</span><div class="rendered">' + res.d.model_answer + '</div></div>' + explanationBox(res.d.explanation);
+        m.hidden = false; $('rate').hidden = false; btn.hidden = true;
+      }).catch(function () { btn.disabled = false; showErr('Network problem. Check your connection and try again.'); });
+    });
+
+    document.querySelectorAll('[data-rating]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (locked) return;
+        locked = true; showErr('');
+        document.querySelectorAll('[data-rating]').forEach(function (x) { x.disabled = true; });
+        post(base('/rate'), { question_id: Q.id, rating: b.dataset.rating, seconds: secs() }).then(function (res) {
+          if (!res.ok) {
+            locked = false; document.querySelectorAll('[data-rating]').forEach(function (x) { x.disabled = false; });
+            showErr(res.d.error || 'Something went wrong. Please try again.');
+            return;
+          }
+          $('rate').hidden = true;
+          nextLink();
+        }).catch(function () {
+          locked = false; document.querySelectorAll('[data-rating]').forEach(function (x) { x.disabled = false; });
+          showErr('Network problem. Check your connection and tap again.');
+        });
+      });
+    });
+  }
+
+  $('rp-send').addEventListener('click', function () {
+    var btn = this; btn.disabled = true;
+    post('/practice/report', { session_id: SID, question_id: Q.id, category: $('rp-cat').value, note: $('rp-note').value })
+      .then(function (res) {
+        $('rp-msg').textContent = res.ok ? 'Thanks, your report was saved.' : (res.d.error || 'Could not send the report.');
+        if (!res.ok) btn.disabled = false;
+      })
+      .catch(function () { btn.disabled = false; $('rp-msg').textContent = 'Network problem. Try again.'; });
+  });
+})();
+</script>
+</body>
+</html>
